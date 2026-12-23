@@ -96,6 +96,9 @@ jobs:
         run: |
           set -Eeuo pipefail
           source "$HOME/ps4-kit/toolchain/env.sh"
+          # build-libcxx.sh invokes prepare-sysroot.sh directly; the pinned upstream
+          # checkout stores that helper without its executable bit. Normalize it here.
+          chmod 0755 "$HOME/ps4-kit/toolchain/prepare-sysroot.sh"
           bash "$HOME/ps4-kit/toolchain/prepare-sysroot.sh"
           bash "$HOME/ps4-kit/toolchain/build-libcxx.sh"
           test -s "$PS4_SYSROOT/lib/libc++.a"
