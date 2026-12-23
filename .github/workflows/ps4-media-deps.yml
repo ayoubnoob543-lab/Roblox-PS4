@@ -48,6 +48,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends clang-21 lld-21 llvm-21
           clang-21 --version
           llvm-ar-21 --version
+          sudo ln -sfn /usr/bin/ld.lld-21 /usr/local/bin/ld.lld
+          ld.lld --version
           nasm -v
 
       - name: Install checksum-pinned OpenOrbis v0.5.4
