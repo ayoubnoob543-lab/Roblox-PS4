@@ -22,8 +22,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake ninja-build git curl wget xz-utils python3 \
-            pacman-package-manager makepkg libarchive-tools autoconf libtool nasm \
-            gnupg ca-certificates libxml2-dev pkg-config
+            autoconf libtool nasm ca-certificates libxml2-dev pkg-config
           curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc >/dev/null
           echo "deb https://apt.llvm.org/noble/ llvm-toolchain-noble-21 main" | sudo tee /etc/apt/sources.list.d/llvm.list
           sudo apt-get update
@@ -31,18 +30,31 @@ jobs:
           clang-21 --version
           llvm-ar-21 --version
 
-      - name: Install OpenOrbis toolchain and portlibs
+      - name: Install pinned OpenOrbis toolchain v0.5.4
+        env:
+          OPENORBIS_SHA256: "3c7cd5bb593ca74fa1c13fd59f3938dc0fc07985167f7275063019e63abe4526"
         run: |
-          sudo tee -a /etc/pacman.conf >/dev/null <<'EOF'
-          [pacbrew]
-          SigLevel = Optional TrustAll
-          Server = https://pacman.mydedibox.fr/pacbrew/packages/
-          EOF
-          sudo pacman -Sy --noconfirm
-          # PacBrew's current package index uses these names (the older README still lists legacy names).
-          sudo pacman -Sl pacbrew | grep -E '^pacbrew (ps4-toolchain|ps4-portlibs) '
-          sudo pacman -S --noconfirm --needed ps4-toolchain ps4-portlibs
-          test -d /opt/pacbrew/ps4/openorbis/include
+          set -Eeuo pipefail
+          archive="$RUNNER_TEMP/toolchain-llvm-18.tar.gz"
+          curl -fL --retry 4 --retry-all-errors --connect-timeout 30 --max-time 900 \
+            --proto '=https' --tlsv1.2 \
+            -o "$archive" \
+            https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.4/toolchain-llvm-18.tar.gz
+          echo "$OPENORBIS_SHA256  $archive" | sha256sum --check -
+          # The upstream release workflow packages files under OpenOrbis/PS4Toolchain/.
+          tar -tzf "$archive" | grep -Fxq 'OpenOrbis/PS4Toolchain/include/math.h'
+          tar -tzf "$archive" | grep -Fxq 'OpenOrbis/PS4Toolchain/include/time.h'
+          tar -tzf "$archive" | grep -Fxq 'OpenOrbis/PS4Toolchain/link.x'
+          openorbis=/opt/pacbrew/ps4/openorbis
+          sudo mkdir -p "$openorbis"
+          sudo tar -xzf "$archive" --strip-components=2 -C "$openorbis"
+          test -s "$openorbis/include/math.h"
+          test -s "$openorbis/include/time.h"
+          test -s "$openorbis/include/signal.h"
+          test -s "$openorbis/link.x"
+          test -d "$openorbis/lib"
+          test -d "$openorbis/bin"
+          echo "OpenOrbis v0.5.4 installed and SHA-256 verified at $openorbis."
 
       - name: Checkout exact ps4-kit revision
         run: |
@@ -71,10 +83,12 @@ jobs:
         run: |
           {
             echo "ps4-kit=d01df4b0c847c3a004299f5f52cc0f721ec29d56"
+            echo "OpenOrbis release=v0.5.4"
+            echo "OpenOrbis SHA-256=$OPENORBIS_SHA256"
             echo "LLVM source=21.1.6"
             clang-21 --version | head -1
             llvm-ar-21 --version | head -1
-            sudo pacman -Q ps4-openorbis ps4-openorbis-portlibs
+            test -s /opt/pacbrew/ps4/openorbis/link.x
             echo "NOTE=libc++ and libc overlay only; this is not the complete WinePS4 sysroot."
           } > "$HOME/ps4kit-build/sysroot/MANIFEST.txt"
           tar -czf "$RUNNER_TEMP/ps4kit-sysroot-base.tar.gz" -C "$HOME" ps4kit-build/sysroot
