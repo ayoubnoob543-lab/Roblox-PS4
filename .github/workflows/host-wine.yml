@@ -16,7 +16,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: host-wine-v6-${{ github.ref }}
+  group: host-wine-v7-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   host-wine:
@@ -60,11 +60,11 @@ jobs:
           path: |
             ~/wine-ps4-build/install/wine-wow64
             ~/wine-ps4-build/prefix-wow64
-          key: wineps4-host-wine11-v4-${{ runner.os }}-${{ hashFiles('vendor/WinePS4/patches/wine-ps4.patch') }}
+          key: wineps4-host-wine11-v5-${{ runner.os }}-${{ hashFiles('vendor/WinePS4/patches/wine-ps4.patch') }}
 
       - name: Build host Wine 11 WoW64
         env:
-          WINE_BUILD_JOBS: "2"
+          WINE_BUILD_JOBS: "4"
         run: bash scripts/build_host_wine.sh
 
       - name: Archive host prerequisite stage
