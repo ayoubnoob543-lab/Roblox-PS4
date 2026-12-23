@@ -12,6 +12,12 @@ export PSB OPENORBIS JOBS
 source "$KIT/toolchain/env.sh"
 export PATH="$KIT/toolchain/bin:$PATH"
 
+# Exercise the exact PS4 linker wrapper before Autoconf, and retain its verbose link line.
+printf 'int main(void) { return 0; }\\n' > "$OUT/src/ps4-cc-probe.c"
+"$KIT/toolchain/bin/ps4-cc" -v "$OUT/src/ps4-cc-probe.c" -o "$OUT/src/ps4-cc-probe.elf" \\
+  > "$OUT/logs/ps4-cc-probe.log" 2>&1 || { tail -100 "$OUT/logs/ps4-cc-probe.log"; exit 1; }
+test -s "$OUT/src/ps4-cc-probe.elf"
+
 fail() { echo "PS4 media dependency build: $*" >&2; exit 2; }
 [[ -s "$WINEPS4/scripts/ffmpeg-media.patch" ]] || fail "pinned WinePS4 FFmpeg patch missing"
 [[ -s "$PS4_SYSROOT/lib/libz.a" ]] || fail "PS4 zlib missing from seeded sysroot"
@@ -32,7 +38,7 @@ env CC="$KIT/toolchain/bin/ps4-cc" AR="$PS4_AR" RANLIB="$PS4_RANLIB" \
   CFLAGS="-O2" "$OUT/src/freetype-2.13.3/configure" \
   --host=x86_64-unknown-freebsd --prefix="$OUT/freetype" --includedir="$OUT/freetype/include" \
   --disable-shared --enable-static --without-zlib --without-bzip2 --without-png --without-harfbuzz \
-  > "$OUT/logs/freetype-configure.log" 2>&1 || { tail -100 "$OUT/freetype-build/config.log" 2>/dev/null || true; tail -60 "$OUT/logs/freetype-configure.log"; exit 1; }
+  > "$OUT/logs/freetype-configure.log" 2>&1 || { grep -n -B8 -A16 -E "conftest|error:|ld.lld|undefined|cannot find|cannot open" "$OUT/freetype-build/config.log" 2>/dev/null | tail -160 || true; tail -60 "$OUT/logs/freetype-configure.log"; exit 1; }
 make -j"$JOBS" > "$OUT/logs/freetype-build.log" 2>&1 || { tail -100 "$OUT/logs/freetype-build.log"; exit 1; }
 make install >> "$OUT/logs/freetype-build.log" 2>&1
 test -s "$OUT/freetype/lib/libfreetype.a"
