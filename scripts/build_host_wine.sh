@@ -28,7 +28,7 @@ import sys
 path = Path(sys.argv[1])
 source = path.read_text()
 bsd_line = "    addr.sun_len = sizeof(addr);"
-guarded = "#ifdef HAVE_STRUCT_SOCKADDR_UN_SUN_LEN\\n" + bsd_line + "\n#endif"
+guarded = "#ifdef HAVE_STRUCT_SOCKADDR_UN_SUN_LEN\n" + bsd_line + "\n#endif"
 if guarded in source:
     print("Host audio sockaddr_un portability guard already present")
 elif source.count(bsd_line) == 1:
