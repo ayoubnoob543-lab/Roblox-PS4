@@ -1,0 +1,164 @@
+name: Build and audit WinePS4 PKG
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: wineps4-package-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    name: Integrate dependencies, build PKG and audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Checkout pinned project and submodule
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Download verified PS4 sysroot
+        uses: actions/download-artifact@v4
+        with:
+          name: ps4kit-sysroot-seeded
+          run-id: 51442714475
+          path: ${{ runner.temp }}/seed
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download verified Wine host prerequisite artifact
+        uses: actions/download-artifact@v4
+        with:
+          run-id: 51450250026
+          path: ${{ runner.temp }}/host
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download verified FreeType and FFmpeg artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: wineps4-ps4-media-deps
+          run-id: 51446902290
+          path: ${{ runner.temp }}/media
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download verified Mesa RADV, Zink and EGL artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: wineps4-mesa-gl
+          run-id: 51448584297
+          path: ${{ runner.temp }}/mesa
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download verified DXVK 3.1.1 artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: dxvk-3.1.1-verified
+          run-id: 51439972206
+          path: ${{ runner.temp }}/dxvk
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install PS4 package build tools
+        run: |
+          set -Eeuo pipefail
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential gcc-multilib g++-multilib gcc-mingw-w64-x86-64 \
+            cmake ninja-build git curl wget xz-utils nasm python3 python3-venv \
+            perl autoconf gettext pkg-config libxml2-dev libssl-dev libgcrypt20-dev \
+            libunwind-dev libcap-dev zlib1g-dev libbz2-dev liblzma-dev libzstd-dev \
+            liblz4-dev mono-devel rsync file binutils zip unzip glslang-tools spirv-tools \
+            ca-certificates
+          curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc >/dev/null
+          echo "deb https://apt.llvm.org/noble/ llvm-toolchain-noble-21 main" | sudo tee /etc/apt/sources.list.d/llvm.list
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
+          sudo apt-get install -y --no-install-recommends clang-21 lld-21 llvm-21
+          sudo ln -sfn /usr/bin/clang-21 /usr/local/bin/clang
+          sudo ln -sfn /usr/bin/clang++-21 /usr/local/bin/clang++
+          sudo ln -sfn /usr/bin/ld.lld-21 /usr/local/bin/ld.lld
+          clang --version
+          ld.lld --version
+          mcs --version
+          x86_64-w64-mingw32-gcc --version
+
+      - name: Install pinned OpenOrbis toolchain
+        env:
+          OPENORBIS_SHA256: 3c7cd5bb593ca74fa1c13fd59f3938dc0fc07985167f7275063019e63abe4526
+        run: |
+          set -Eeuo pipefail
+          archive="${{ runner.temp }}/toolchain-llvm-18.tar.gz"
+          curl -fL --retry 4 --retry-all-errors --connect-timeout 30 --max-time 900 \
+            --proto '=https' --tlsv1.2 -o "$archive" \
+            https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.4/toolchain-llvm-18.tar.gz
+          echo "$OPENORBIS_SHA256  $archive" | sha256sum --check -
+          listing="${{ runner.temp }}/openorbis-archive-list.txt"
+          tar -tzf "$archive" > "$listing"
+          grep -Fx 'OpenOrbis/PS4Toolchain/link.x' "$listing" >/dev/null
+          sudo mkdir -p /opt/pacbrew/ps4/openorbis
+          sudo tar -xzf "$archive" --strip-components=2 -C /opt/pacbrew/ps4/openorbis
+          test -s /opt/pacbrew/ps4/openorbis/link.x
+          test -s /opt/pacbrew/ps4/openorbis/include/math.h
+
+      - name: Restore pinned sysroot and dependency build artifacts
+        run: |
+          set -Eeuo pipefail
+          mkdir -p "$HOME/ps4kit-build" "$HOME/wineps4-build"
+          tar -xzf "${{ runner.temp }}/seed/ps4kit-sysroot-seeded.tar.gz" -C "$HOME"
+          tar -xzf "${{ runner.temp }}/host/wineps4-host-wine.tar.gz" -C "$HOME"
+          tar -xzf "${{ runner.temp }}/media/wineps4-ps4-media-deps.tar.gz" -C "$HOME"
+          tar -xzf "${{ runner.temp }}/mesa/wineps4-mesa-gl.tar.gz" -C "$HOME"
+          tar -xzf "${{ runner.temp }}/dxvk/dxvk-3.1.1.tar.gz" -C "$HOME/wineps4-build"
+          git clone https://github.com/iHaiDeeZ/ps4-kit.git "$HOME/ps4-kit"
+          git -C "$HOME/ps4-kit" checkout d01df4b0c847c3a004299f5f52cc0f721ec29d56
+          test "$(git -C "$HOME/ps4-kit" rev-parse HEAD)" = "d01df4b0c847c3a004299f5f52cc0f721ec29d56"
+          chmod 0755 "$HOME/ps4-kit/toolchain/bin/ps4-cc" "$HOME/ps4-kit/toolchain/bin/ps4-c++" "$HOME/ps4-kit/toolchain/prepare-sysroot.sh"
+          mkdir -p "$HOME/ps4kit-build/logs" "$HOME/ps4kit-build/host-tools/bin"
+
+      - name: Verify all restored inputs before integration
+        run: |
+          set -Eeuo pipefail
+          test -s "$HOME/ps4kit-build/sysroot/lib/libc++.a"
+          test -s "$HOME/wine-ps4-build/install/wine-wow64/bin/winegcc"
+          test -s "$HOME/wine-ps4-build/build/wine-wow64/include/config.h"
+          test -s "$HOME/wineps4-build/freetype/lib/libfreetype.a"
+          test -s "$HOME/wineps4-build/ffmpeg-media/lib/libavcodec.a"
+          test -s "$HOME/wineps4-build/ffmpeg-img/lib/libavcodec.a"
+          test -s "$HOME/wineps4-build/build/mesa-gl/src/egl/libEGL.a"
+          test -s "$HOME/wineps4-build/build/mesa-gl/src/gallium/drivers/zink/libzink.a"
+          test -s "$HOME/wineps4-build/dxvk-3.1.1/x64/d3d11.dll"
+          test -s "$HOME/wineps4-build/dxvk-3.1.1/x32/d3d11.dll"
+
+      - name: Build Wine Mono, test executables, WinePS4 and final PKG
+        env:
+          WINEPS4_VERSION: "01.31"
+          JOBS: "2"
+        run: bash scripts/package_wineps4_ci.sh
+
+      - name: Upload final WinePS4 PKG and audit manifest
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: WinePS4-v01.31-PKG-and-audit
+          path: |
+            out/WinePS4-v01.31.pkg
+            out/WinePS4-v01.31.manifest.txt
+            out/WinePS4-v01.31.pkg.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload integration diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: WinePS4-package-diagnostics-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/ps4kit-build/logs
+            ${{ runner.temp }}/wineps4-build/logs
+            ${{ runner.temp }}/wineps4-build/freetype-build
+            out
+          if-no-files-found: ignore
+          retention-days: 7
