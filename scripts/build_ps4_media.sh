@@ -30,7 +30,7 @@ mkdir -p "$OUT/freetype-build"
 cd "$OUT/freetype-build"
 env CC="$KIT/toolchain/bin/ps4-cc" AR="$PS4_AR" RANLIB="$PS4_RANLIB" \
   CFLAGS="-O2" "$OUT/src/freetype-2.13.3/configure" \
-  --host="$PS4_TARGET" --prefix="$OUT/freetype" --includedir="$OUT/freetype/include" \
+  --host=x86_64-unknown-freebsd --prefix="$OUT/freetype" --includedir="$OUT/freetype/include" \
   --disable-shared --enable-static --without-zlib --without-bzip2 --without-png --without-harfbuzz \
   > "$OUT/logs/freetype-configure.log" 2>&1 || { tail -80 "$OUT/logs/freetype-configure.log"; exit 1; }
 make -j"$JOBS" > "$OUT/logs/freetype-build.log" 2>&1 || { tail -100 "$OUT/logs/freetype-build.log"; exit 1; }
