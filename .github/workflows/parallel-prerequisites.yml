@@ -39,7 +39,9 @@ jobs:
           Server = https://pacman.mydedibox.fr/pacbrew/packages/
           EOF
           sudo pacman -Sy --noconfirm
-          sudo pacman -S --noconfirm --needed ps4-openorbis ps4-openorbis-portlibs
+          # PacBrew's current package index uses these names (the older README still lists legacy names).
+          sudo pacman -Sl pacbrew | grep -E '^pacbrew (ps4-toolchain|ps4-portlibs) '
+          sudo pacman -S --noconfirm --needed ps4-toolchain ps4-portlibs
           test -d /opt/pacbrew/ps4/openorbis/include
 
       - name: Checkout exact ps4-kit revision
