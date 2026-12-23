@@ -33,10 +33,11 @@ from pathlib import Path
 import sys
 p = Path(sys.argv[1])
 s = p.read_text()
-needle = "  'qsort_s': '',\\n"
+needle = "  'qsort_s': '',"
+marker = "  # PS4: qsort_s probe disabled; OpenOrbis does not declare it."
 if s.count(needle) == 1:
-    p.write_text(s.replace(needle, "", 1))
-elif s.count(needle) == 0 and "PS4: do not probe qsort_s" in s:
+    p.write_text(s.replace(needle, marker, 1))
+elif marker in s:
     pass
 else:
     raise SystemExit(f"expected one qsort_s feature probe in {p}, found {s.count(needle)}")
