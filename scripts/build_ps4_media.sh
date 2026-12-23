@@ -11,6 +11,7 @@ OPENORBIS="${OPENORBIS:-/opt/pacbrew/ps4/openorbis}"
 export PSB OPENORBIS JOBS
 source "$KIT/toolchain/env.sh"
 export PATH="$KIT/toolchain/bin:$PATH"
+mkdir -p "$OUT/src" "$OUT/logs"
 
 # Exercise the exact PS4 linker wrapper before Autoconf, and retain its verbose link line.
 printf '%s\n' 'int main(void) { return 0; }' > "$OUT/src/ps4-cc-probe.c"
