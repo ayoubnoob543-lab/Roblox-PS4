@@ -13,9 +13,8 @@ source "$KIT/toolchain/env.sh"
 export PATH="$KIT/toolchain/bin:$PATH"
 
 # Exercise the exact PS4 linker wrapper before Autoconf, and retain its verbose link line.
-printf 'int main(void) { return 0; }\\n' > "$OUT/src/ps4-cc-probe.c"
-"$KIT/toolchain/bin/ps4-cc" -v "$OUT/src/ps4-cc-probe.c" -o "$OUT/src/ps4-cc-probe.elf" \\
-  > "$OUT/logs/ps4-cc-probe.log" 2>&1 || { tail -100 "$OUT/logs/ps4-cc-probe.log"; exit 1; }
+printf '%s\n' 'int main(void) { return 0; }' > "$OUT/src/ps4-cc-probe.c"
+"$KIT/toolchain/bin/ps4-cc" -v "$OUT/src/ps4-cc-probe.c" -o "$OUT/src/ps4-cc-probe.elf" > "$OUT/logs/ps4-cc-probe.log" 2>&1 || { tail -100 "$OUT/logs/ps4-cc-probe.log"; exit 1; }
 test -s "$OUT/src/ps4-cc-probe.elf"
 
 fail() { echo "PS4 media dependency build: $*" >&2; exit 2; }
