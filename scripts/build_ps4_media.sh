@@ -113,3 +113,5 @@ mkdir -p "$ROOT/dist"
 tar -czf "$RUNNER_TEMP/wineps4-ps4-media-deps.tar.gz" -C "$HOME" wineps4-build/freetype wineps4-build/ffmpeg-media wineps4-build/ffmpeg-img wineps4-build/PS4-MEDIA-MANIFEST.txt
 sha256sum "$RUNNER_TEMP/wineps4-ps4-media-deps.tar.gz"
 echo "FreeType and both FFmpeg variants built and verified."
+
+# End of pinned dependency build script.
