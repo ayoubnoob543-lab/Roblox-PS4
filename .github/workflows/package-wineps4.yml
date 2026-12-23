@@ -2,6 +2,10 @@ name: Build and audit WinePS4 PKG
 
 on:
   workflow_dispatch:
+  workflow_run:
+    workflows: ["Host Wine 11 prerequisite"]
+    types: [completed]
+    branches: [main]
 
 permissions:
   contents: read
@@ -13,6 +17,7 @@ concurrency:
 
 jobs:
   package:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.id == 51456279256 && github.event.workflow_run.conclusion == 'success')
     name: Integrate dependencies, build PKG and audit
     runs-on: ubuntu-24.04
     timeout-minutes: 360
@@ -34,8 +39,8 @@ jobs:
       - name: Download verified Wine host prerequisite artifact
         uses: actions/download-artifact@v4
         with:
-          name: wineps4-host-wine11-51456279256
-          run-id: 51456279256
+          name: wineps4-host-wine11-${{ github.event.workflow_run.id || 51456279256 }}
+          run-id: ${{ github.event.workflow_run.id || 51456279256 }}
           path: ${{ runner.temp }}/host
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
