@@ -41,11 +41,50 @@ else:
     )
 PY
 
+# The host Wine prefix is only a build prerequisite; it is not the PS4 runtime.
+# WinePS4's patched display driver normally links against ps4-kit's PS4-only
+# shared-memory and Vulkan window hooks. Provide host-only fallbacks and compile
+# the driver in WINEPS4_LITE mode so this Linux prerequisite has no PS4 SDK link.
+HOST_DRIVER_SRC="$SRC/dlls/wineps4.drv/ps4drv_main.c"
+python3 - "$HOST_DRIVER_SRC" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+source = path.read_text()
+marker = "/* WINEPS4_HOST_BUILD_STUBS */"
+if marker in source:
+    print("Host-only ps4-kit link stubs already present")
+else:
+    stubs = r"""
+
+/* WINEPS4_HOST_BUILD_STUBS
+ * Host-only: this Wine install creates a Linux prefix, not a PS4 runtime.
+ * Returning -1 makes WinePS4's frame path use its existing socket fallback.
+ */
+#ifdef WINEPS4_HOST_BUILD
+int ps4_named_shm( const char *name, unsigned long long size )
+{
+    (void)name;
+    (void)size;
+    return -1;
+}
+
+void ps4_named_shm_unlink( const char *name )
+{
+    (void)name;
+}
+#endif
+"""
+    path.write_text(source + stubs)
+    print("Added host-only PS4 shared-memory link fallbacks")
+PY
+
 cd "$BUILD"
 if [[ ! -f config.status ]]; then
   # WinePS4's host-side Vulkan frame copy uses _mm_shuffle_epi8 (SSSE3).
   # Enable SSSE3 so GCC accepts the intrinsic in the host driver build.
-  CFLAGS="${CFLAGS:--O2} -mssse3" "$SRC/configure" --enable-archs=i386,x86_64 --prefix="$PREFIX" \
+  CFLAGS="${CFLAGS:--O2} -mssse3 -DWINEPS4_LITE -DWINEPS4_HOST_BUILD" "$SRC/configure" --enable-archs=i386,x86_64 --prefix="$PREFIX" \
     --without-x --without-wayland --without-freetype --without-gstreamer \
     --without-pulse --without-alsa --without-oss --without-cups --without-dbus \
     --without-sane --without-krb5 --without-gphoto --without-opencl --without-pcap \
