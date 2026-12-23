@@ -3,7 +3,7 @@
 | Stage | Automation | Acceptance evidence | State |
 |---|---|---|---|
 | Source pin and shell checks | PR and main push | Exact gitlink + submodule commit; shell syntax | Implemented |
-| Host Wine 11 WoW64 | Manual workflow dispatch | Host Wine install and prefix artifact | Implemented; not yet run |
+| Host Wine 11 WoW64 | Automatic on relevant main pushes; manual dispatch | Host Wine install and prefix artifact | Workflow configured; build run pending |
 | OpenOrbis/PacBrew and ps4-kit sysroot | Not automated | Reproducible pinned toolchain and sysroot | Missing |
 | FreeType, FFmpeg and Mesa/RADV/Zink | Not automated | Target-library build logs and artifacts | Missing |
 | DXVK/add-ons/media registry/test programs | Upstream preparation scripts | Checksummed inputs and generated assets | Missing |
