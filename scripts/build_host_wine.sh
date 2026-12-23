@@ -10,7 +10,12 @@ PATCH="$ROOT/vendor/WinePS4/patches/wine-ps4.patch"
 test -s "$PATCH" || { echo "WinePS4 patch missing" >&2; exit 2; }
 mkdir -p "$WINE_ROOT/src" "$BUILD"
 if [[ ! -d "$SRC/.git" ]]; then git clone --branch wine-11.0 --depth 1 https://gitlab.winehq.org/wine/wine.git "$SRC"; fi
-if ! git -C "$SRC" log --format=%s -n 20 | grep -Fq "WinePS4"; then git -C "$SRC" am "$PATCH"; fi
+# Detect the patch by reverse-applicability, not by an assumed commit subject.
+if git -C "$SRC" apply --reverse --check "$PATCH" >/dev/null 2>&1; then
+  echo "WinePS4 patch already applied"
+else
+  git -C "$SRC" am "$PATCH"
+fi
 cd "$BUILD"
 if [[ ! -f config.status ]]; then
   "$SRC/configure" --enable-archs=i386,x86_64 --prefix="$PREFIX" \
