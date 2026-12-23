@@ -16,7 +16,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: host-wine-v4-${{ github.ref }}
+  group: host-wine-v5-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   host-wine:
@@ -44,14 +44,23 @@ jobs:
             build-essential gcc-multilib g++-multilib flex bison git pkg-config \
             python3 perl make autoconf gettext libxml2-dev libssl-dev \
             libgcrypt20-dev libunwind-dev libcap-dev zlib1g-dev libbz2-dev \
-            liblzma-dev libzstd-dev liblz4-dev
+            liblzma-dev libzstd-dev liblz4-dev curl ca-certificates
+          curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc >/dev/null
+          echo "deb https://apt.llvm.org/noble/ llvm-toolchain-noble-21 main" | sudo tee /etc/apt/sources.list.d/llvm.list
+          timeout 10m sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
+          timeout 15m sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y --no-install-recommends clang-21 lld-21 llvm-21
+          sudo ln -sfn /usr/bin/clang-21 /usr/local/bin/clang
+          sudo ln -sfn /usr/bin/clang++-21 /usr/local/bin/clang++
+          sudo ln -sfn /usr/bin/ld.lld-21 /usr/local/bin/ld.lld
+          clang --version
+          ld.lld --version
       - name: Cache Wine install and prefix
         uses: actions/cache@v4
         with:
           path: |
             ~/wine-ps4-build/install/wine-wow64
             ~/wine-ps4-build/prefix-wow64
-          key: wineps4-host-wine11-v2-${{ runner.os }}-${{ hashFiles('vendor/WinePS4/patches/wine-ps4.patch') }}
+          key: wineps4-host-wine11-v3-${{ runner.os }}-${{ hashFiles('vendor/WinePS4/patches/wine-ps4.patch') }}
 
       - name: Build host Wine 11 WoW64
         env:
