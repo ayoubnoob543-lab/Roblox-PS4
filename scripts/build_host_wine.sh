@@ -18,7 +18,9 @@ else
 fi
 cd "$BUILD"
 if [[ ! -f config.status ]]; then
-  "$SRC/configure" --enable-archs=i386,x86_64 --prefix="$PREFIX" \
+  # WinePS4's host-side Vulkan frame copy uses _mm_shuffle_epi8 (SSSE3).
+  # Enable SSSE3 so GCC accepts the intrinsic in the host driver build.
+  CFLAGS="${CFLAGS:--O2} -mssse3" "$SRC/configure" --enable-archs=i386,x86_64 --prefix="$PREFIX" \
     --without-x --without-wayland --without-freetype --without-gstreamer \
     --without-pulse --without-alsa --without-oss --without-cups --without-dbus \
     --without-sane --without-krb5 --without-gphoto --without-opencl --without-pcap \
