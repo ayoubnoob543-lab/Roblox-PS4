@@ -24,6 +24,9 @@ jobs:
         run: make source-check
       - name: Validate shell syntax
         run: make check
+      - name: Validate workflow YAML syntax
+        run: |
+          ruby -e 'require "yaml"; Dir.glob(".github/workflows/*.{yml,yaml}").sort.each { |f| YAML.load_file(f, aliases: true); puts "validated #{f}" }'
       - name: Report source revision
         run: |
           echo "Repository commit: $GITHUB_SHA"
