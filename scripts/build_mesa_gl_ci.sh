@@ -72,7 +72,22 @@ test "$(git hash-object "$OPEN_CE_PATCH")" = "a12840abbc262f8a99c314147a7afecd5c
 test "$(git hash-object "$ORBISWEB_PATCH")" = "c7423783daea0c3c149922ba9493174b8ec76bd4" || fail "OrbisWeb patch blob does not match pinned revision"
 
 if ! git -C "$SRC" log --format=%s | grep -Fq "PS4: Zink for OpenGL"; then
-  git -C "$SRC" -c user.name="WinePS4 CI" -c user.email="wineps4-ci@users.noreply.github.com" am "$OPEN_CE_PATCH"
+  FILTERED_OPEN_CE_PATCH="$RUNNER_TEMP/mesa-opence-filtered.patch"
+  python3 - "$OPEN_CE_PATCH" "$FILTERED_OPEN_CE_PATCH" <<'PY'
+from pathlib import Path
+import re, sys
+source = Path(sys.argv[1]).read_text()
+parts = re.split(r"(?=^From [0-9a-f]{40} Mon Sep 17 00:00:00 2001$)", source, flags=re.M)
+if len(parts) != 4:
+    raise SystemExit(f"expected four OpenCE Mesa commits, found {len(parts)}")
+subjects = [re.search(r"^Subject: (.*)$", part, re.M).group(1) for part in parts]
+if not ("[PATCH 3/4] SSBU: the shader cache's folder read" in subjects[2]):
+    raise SystemExit(f"unexpected OpenCE commit 3: {subjects[2]}")
+# ps4-kit commits 0024/0025 already provide the same cache/index/getenv/flock changes;
+# reapplying OpenCE's commit 3 conflicts with those exact pinned patches, so keep 1, 2 and 4.
+Path(sys.argv[2]).write_text(parts[0] + parts[1] + parts[3])
+PY
+  git -C "$SRC" -c user.name="WinePS4 CI" -c user.email="wineps4-ci@users.noreply.github.com" am "$FILTERED_OPEN_CE_PATCH"
 fi
 if ! git -C "$SRC" apply --reverse --check "$ORBISWEB_PATCH" >/dev/null 2>&1; then
   git -C "$SRC" apply --check "$ORBISWEB_PATCH" || fail "OrbisWeb EGL patch does not apply to the pinned Mesa/Zink base"
@@ -127,7 +142,7 @@ test -s "$B/src/vulkan/runtime/libvulkan_lite_runtime.a" || fail "missing libvul
 {
   echo "WinePS4=31372f9397eb0207627c88df238af9351d358bd5"
   echo "ps4-kit=d01df4b0c847c3a004299f5f52cc0f721ec29d56"
-  echo "OpenCE-PS4=$OPEN_CE_COMMIT"
+  echo "OpenCE-PS4=$OPEN_CE_COMMIT (commits 1,2,4; commit 3 supplied by ps4-kit 0025)"
   echo "OpenCE_Mesa_patch_blob=a12840abbc262f8a99c314147a7afecd5c8e3a10"
   echo "OrbisWeb=$ORBISWEB_COMMIT"
   echo "OrbisWeb_Mesa_patch_blob=c7423783daea0c3c149922ba9493174b8ec76bd4"
