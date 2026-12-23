@@ -12,7 +12,7 @@ mkdir -p "$WINE_ROOT/src" "$BUILD"
 if [[ ! -d "$SRC/.git" ]]; then git clone --branch wine-11.0 --depth 1 https://gitlab.winehq.org/wine/wine.git "$SRC"; fi
 # git apply --reverse cannot reliably detect a multi-commit mail series in forward
 # order. Compare every patch subject with the source history, and reject partial series.
-mapfile -t PATCH_SUBJECTS < <(sed -nE 's/^Subject: \\[PATCH[^]]*\\] (.*)$/\\1/p' "$PATCH")
+mapfile -t PATCH_SUBJECTS < <(sed -nE 's/^Subject: \[PATCH[^]]*\] (.*)$/\1/p' "$PATCH")
 (( ${#PATCH_SUBJECTS[@]} > 0 )) || { echo "WinePS4 patch series has no subjects" >&2; exit 2; }
 APPLIED_PATCHES=0
 for subject in "${PATCH_SUBJECTS[@]}"; do
