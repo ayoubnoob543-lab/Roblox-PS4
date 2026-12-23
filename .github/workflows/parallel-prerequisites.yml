@@ -1,0 +1,142 @@
+name: Parallel WinePS4 prerequisites
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/parallel-prerequisites.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: parallel-prerequisites-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ps4kit-toolchain-base:
+    name: PS4 toolchain and libc++ base
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Install host tools and LLVM 21
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build git curl wget xz-utils python3 \
+            pacman-package-manager makepkg libarchive-tools autoconf libtool nasm \
+            gnupg ca-certificates libxml2-dev pkg-config
+          curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc >/dev/null
+          echo "deb https://apt.llvm.org/noble/ llvm-toolchain-noble-21 main" | sudo tee /etc/apt/sources.list.d/llvm.list
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang-21 lld-21 llvm-21
+          clang-21 --version
+          llvm-ar-21 --version
+
+      - name: Install OpenOrbis toolchain and portlibs
+        run: |
+          sudo tee -a /etc/pacman.conf >/dev/null <<'EOF'
+          [pacbrew]
+          SigLevel = Optional TrustAll
+          Server = https://pacman.mydedibox.fr/pacbrew/packages/
+          EOF
+          sudo pacman -Sy --noconfirm
+          sudo pacman -S --noconfirm --needed ps4-openorbis ps4-openorbis-portlibs
+          test -d /opt/pacbrew/ps4/openorbis/include
+
+      - name: Checkout exact ps4-kit revision
+        run: |
+          git clone https://github.com/iHaiDeeZ/ps4-kit.git "$HOME/ps4-kit"
+          git -C "$HOME/ps4-kit" checkout d01df4b0c847c3a004299f5f52cc0f721ec29d56
+          test "$(git -C "$HOME/ps4-kit" rev-parse HEAD)" = "d01df4b0c847c3a004299f5f52cc0f721ec29d56"
+
+      - name: Prepare clean sysroot overlay and build libc++ 21
+        env:
+          LLVM_VER: "21.1.6"
+          JOBS: "2"
+        run: |
+          source "$HOME/ps4-kit/toolchain/env.sh"
+          mkdir -p "$PS4_SYSROOT"
+          bash "$HOME/ps4-kit/toolchain/prepare-sysroot.sh"
+          bash "$HOME/ps4-kit/toolchain/build-libcxx.sh"
+          test -f "$PS4_SYSROOT/include/c++/v1/__config"
+          find "$PS4_SYSROOT" -name 'libc++.a' -print -quit | grep -q .
+          find "$PS4_SYSROOT" -name 'libc++abi.a' -print -quit | grep -q .
+
+      - name: Record toolchain manifest and archive sysroot base
+        run: |
+          {
+            echo "ps4-kit=d01df4b0c847c3a004299f5f52cc0f721ec29d56"
+            echo "LLVM source=21.1.6"
+            clang-21 --version | head -1
+            llvm-ar-21 --version | head -1
+            sudo pacman -Q ps4-openorbis ps4-openorbis-portlibs
+            echo "NOTE=libc++ and libc overlay only; this is not the complete WinePS4 sysroot."
+          } > "$HOME/ps4kit-build/sysroot/MANIFEST.txt"
+          tar -czf "$RUNNER_TEMP/ps4kit-sysroot-base.tar.gz" -C "$HOME" ps4kit-build/sysroot
+
+      - name: Upload libc++ and overlay base
+        uses: actions/upload-artifact@v4
+        with:
+          name: ps4kit-libcxx-overlay-base
+          path: ${{ runner.temp }}/ps4kit-sysroot-base.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  dxvk-assets:
+    name: Fetch and verify DXVK 3.1.1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Download official release and verify SHA-256
+        run: |
+          mkdir -p "$RUNNER_TEMP/dxvk"
+          cd "$RUNNER_TEMP/dxvk"
+          curl -fL --retry 3 --proto '=https' \
+            -o dxvk-3.1.1.tar.gz \
+            https://github.com/doitsujin/dxvk/releases/download/v3.1.1/dxvk-3.1.1.tar.gz
+          echo "40565b4a724aadc4433fa4e010b4b23916d9b1f1baeee64e17186db94f54e608  dxvk-3.1.1.tar.gz" | sha256sum -c -
+          tar -xzf dxvk-3.1.1.tar.gz
+          test -s dxvk-3.1.1/x64/d3d11.dll
+          test -s dxvk-3.1.1/x64/dxgi.dll
+          test -s dxvk-3.1.1/x32/d3d11.dll
+          test -s dxvk-3.1.1/x32/dxgi.dll
+          sha256sum dxvk-3.1.1.tar.gz > SHA256SUMS
+      - name: Upload verified DXVK assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: dxvk-3.1.1-verified
+          path: |
+            ${{ runner.temp }}/dxvk/dxvk-3.1.1.tar.gz
+            ${{ runner.temp }}/dxvk/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
+
+  winehq-addon-assets:
+    name: Fetch and verify Wine Mono and Gecko
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Download pinned WineHQ add-ons and verify SHA-256
+        run: |
+          mkdir -p "$RUNNER_TEMP/addons"
+          cd "$RUNNER_TEMP/addons"
+          curl -fL --retry 3 --proto '=https' -o wine-mono-10.4.1-x86.tar.xz \
+            https://dl.winehq.org/wine/wine-mono/10.4.1/wine-mono-10.4.1-x86.tar.xz
+          curl -fL --retry 3 --proto '=https' -o wine-gecko-2.47.4-x86.tar.xz \
+            https://dl.winehq.org/wine/wine-gecko/2.47.4/wine-gecko-2.47.4-x86.tar.xz
+          curl -fL --retry 3 --proto '=https' -o wine-gecko-2.47.4-x86_64.tar.xz \
+            https://dl.winehq.org/wine/wine-gecko/2.47.4/wine-gecko-2.47.4-x86_64.tar.xz
+          cat > SHA256SUMS <<'EOF'
+          a16606ef0724202e6a6848ece6e0cbba64d11e2f11aefe744af1d93c6d9f99bb  wine-mono-10.4.1-x86.tar.xz
+          2cfc8d5c948602e21eff8a78613e1826f2d033df9672cace87fed56e8310afb6  wine-gecko-2.47.4-x86.tar.xz
+          fd88fc7e537d058d7a8abf0c1ebc90c574892a466de86706a26d254710a82814  wine-gecko-2.47.4-x86_64.tar.xz
+          EOF
+          sha256sum -c SHA256SUMS
+      - name: Upload verified WineHQ archives
+        uses: actions/upload-artifact@v4
+        with:
+          name: winehq-mono-gecko-verified
+          path: |
+            ${{ runner.temp }}/addons/*.tar.xz
+            ${{ runner.temp }}/addons/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
