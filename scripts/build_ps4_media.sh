@@ -18,7 +18,8 @@ mkdir -p "$OUT/src" "$OUT/logs"
 # Exercise the exact PS4 linker wrapper before Autoconf, and retain its verbose link line.
 printf '%s\n' 'int main(void) { return 0; }' > "$OUT/src/ps4-cc-probe.c"
 "$KIT/toolchain/bin/ps4-cc" -v "$OUT/src/ps4-cc-probe.c" -o "$OUT/src/ps4-cc-probe.elf" > "$OUT/logs/ps4-cc-probe.log" 2>&1 || { tail -100 "$OUT/logs/ps4-cc-probe.log"; exit 1; }
-test -s "$OUT/src/ps4-cc-probe.elf"
+test -s "$OUT/src/ps4-cc-probe.elf" || { cat "$OUT/logs/ps4-cc-probe.log"; ls -la "$OUT/src"; exit 1; }
+echo "PS4 compiler/linker probe passed."
 
 fail() { echo "PS4 media dependency build: $*" >&2; exit 2; }
 [[ -s "$WINEPS4/scripts/ffmpeg-media.patch" ]] || fail "pinned WinePS4 FFmpeg patch missing"
@@ -34,13 +35,16 @@ curl -fL --retry 4 --retry-all-errors --connect-timeout 30 --max-time 900 \
 echo "0550350666d427c74daeb85d5ac7bb353acba5f76956395995311a9c6f063289  $FREETYPE_ARCHIVE" | sha256sum --check -
 rm -rf "$OUT/src/freetype-2.13.3" "$OUT/freetype-build"
 tar -xJf "$FREETYPE_ARCHIVE" -C "$OUT/src"
+test -x "$OUT/src/freetype-2.13.3/configure" || { find "$OUT/src/freetype-2.13.3" -maxdepth 2 -type f | head -40; exit 1; }
+echo "FreeType source extracted."
 mkdir -p "$OUT/freetype-build"
 cd "$OUT/freetype-build"
 env CC="$KIT/toolchain/bin/ps4-cc" AR="$PS4_AR" RANLIB="$PS4_RANLIB" \
   CFLAGS="-O2" "$OUT/src/freetype-2.13.3/configure" \
   --host=x86_64-unknown-freebsd --prefix="$OUT/freetype" --includedir="$OUT/freetype/include" \
   --disable-shared --enable-static --without-zlib --without-bzip2 --without-png --without-harfbuzz \
-  > "$OUT/logs/freetype-configure.log" 2>&1 || { grep -n -B8 -A16 -E "conftest|error:|ld.lld|undefined|cannot find|cannot open" "$OUT/freetype-build/config.log" 2>/dev/null | tail -160 || true; tail -60 "$OUT/logs/freetype-configure.log"; exit 1; }
+  > "$OUT/logs/freetype-configure.log" 2>&1 || { echo "FreeType configure failed"; cat "$OUT/logs/freetype-configure.log"; grep -n -B8 -A16 -E "conftest|error:|ld.lld|undefined|cannot find|cannot open" "$OUT/freetype-build/config.log" 2>/dev/null | tail -160 || true; exit 1; }
+echo "FreeType configured."
 make -j"$JOBS" > "$OUT/logs/freetype-build.log" 2>&1 || { tail -100 "$OUT/logs/freetype-build.log"; exit 1; }
 make install >> "$OUT/logs/freetype-build.log" 2>&1
 test -s "$OUT/freetype/lib/libfreetype.a"
