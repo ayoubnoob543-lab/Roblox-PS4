@@ -10,11 +10,23 @@ PATCH="$ROOT/vendor/WinePS4/patches/wine-ps4.patch"
 test -s "$PATCH" || { echo "WinePS4 patch missing" >&2; exit 2; }
 mkdir -p "$WINE_ROOT/src" "$BUILD"
 if [[ ! -d "$SRC/.git" ]]; then git clone --branch wine-11.0 --depth 1 https://gitlab.winehq.org/wine/wine.git "$SRC"; fi
-# Detect the patch by reverse-applicability, not by an assumed commit subject.
-if git -C "$SRC" apply --reverse --check "$PATCH" >/dev/null 2>&1; then
-  echo "WinePS4 patch already applied"
-else
+# git apply --reverse cannot reliably detect a multi-commit mail series in forward
+# order. Compare every patch subject with the source history, and reject partial series.
+mapfile -t PATCH_SUBJECTS < <(sed -nE 's/^Subject: \\[PATCH[^]]*\\] (.*)$/\\1/p' "$PATCH")
+(( ${#PATCH_SUBJECTS[@]} > 0 )) || { echo "WinePS4 patch series has no subjects" >&2; exit 2; }
+APPLIED_PATCHES=0
+for subject in "${PATCH_SUBJECTS[@]}"; do
+  if git -C "$SRC" log --format=%s | grep -Fqx -- "$subject"; then
+    ((APPLIED_PATCHES+=1))
+  fi
+done
+if (( APPLIED_PATCHES == ${#PATCH_SUBJECTS[@]} )); then
+  echo "WinePS4 patch series already applied (${APPLIED_PATCHES}/${#PATCH_SUBJECTS[@]})"
+elif (( APPLIED_PATCHES == 0 )); then
   git -C "$SRC" -c user.name="WinePS4 CI" -c user.email="ci@users.noreply.github.com" am "$PATCH"
+else
+  echo "Partial WinePS4 patch series in cached source: ${APPLIED_PATCHES}/${#PATCH_SUBJECTS[@]}" >&2
+  exit 2
 fi
 
 # WinePS4 targets the PS4's BSD-derived system, where sockaddr_un has sun_len.
