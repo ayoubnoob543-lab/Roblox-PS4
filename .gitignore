@@ -1,0 +1,9 @@
+build/
+dist/
+*.pkg
+*.elf
+*.o
+*.a
+*.so
+*.log
+.cache/
