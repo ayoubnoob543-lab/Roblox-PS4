@@ -7,3 +7,6 @@ dist/
 *.so
 *.log
 .cache/
+wineps4-build/
+ps4kit-build/
+wine-ps4-build/
