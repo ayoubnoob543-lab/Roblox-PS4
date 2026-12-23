@@ -4,7 +4,7 @@ set -Eeuo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WINE_ROOT="$HOME/wine-ps4-build"
 SRC="$WINE_ROOT/src/wine"
-BUILD="$WINE_ROOT/build"
+BUILD="$WINE_ROOT/build/wine-wow64"
 PREFIX="$WINE_ROOT/install/wine-wow64"
 PATCH="$ROOT/vendor/WinePS4/patches/wine-ps4.patch"
 test -s "$PATCH" || { echo "WinePS4 patch missing" >&2; exit 2; }
