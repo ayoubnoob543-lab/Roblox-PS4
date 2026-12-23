@@ -78,6 +78,8 @@ from pathlib import Path
 import re, sys
 source = Path(sys.argv[1]).read_text()
 parts = re.split(r"(?=^From [0-9a-f]{40} Mon Sep 17 00:00:00 2001$)", source, flags=re.M)
+if parts and not parts[0].strip():
+    parts = parts[1:]
 if len(parts) != 4:
     raise SystemExit(f"expected four OpenCE Mesa commits, found {len(parts)}")
 subjects = [re.search(r"^Subject: (.*)$", part, re.M).group(1) for part in parts]
