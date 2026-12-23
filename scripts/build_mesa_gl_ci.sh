@@ -112,3 +112,5 @@ tar -czf "$RUNNER_TEMP/wineps4-mesa-gl.tar.gz" -C "$HOME" \
   wineps4-build/src/mesa-gl wineps4-build/build/mesa-gl wineps4-build/MESA-GL-MANIFEST.txt
 sha256sum "$RUNNER_TEMP/wineps4-mesa-gl.tar.gz"
 echo "WinePS4 RADV + Zink + static EGL built and verified."
+
+# Reproducible Mesa source and patch pins are enforced above.
