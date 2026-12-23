@@ -1,0 +1,3 @@
+[submodule "vendor/WinePS4"]
+	path = vendor/WinePS4
+	url = https://github.com/iHaiDeeZ/WinePS4.git

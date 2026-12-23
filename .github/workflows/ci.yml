@@ -1,0 +1,30 @@
+name: Source and workflow checks
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: source-check-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  source-integrity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout pinned submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+      - name: Verify WinePS4 pin and required upstream files
+        run: make source-check
+      - name: Validate shell syntax
+        run: make check
+      - name: Report source revision
+        run: |
+          echo "Repository commit: $GITHUB_SHA"
+          git -C vendor/WinePS4 log -1 --format='WinePS4 commit: %H%nSubject: %s'
