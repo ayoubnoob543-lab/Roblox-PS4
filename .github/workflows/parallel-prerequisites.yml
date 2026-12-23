@@ -42,9 +42,13 @@ jobs:
             https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.4/toolchain-llvm-18.tar.gz
           echo "$OPENORBIS_SHA256  $archive" | sha256sum --check -
           # The upstream release workflow packages files under OpenOrbis/PS4Toolchain/.
-          tar -tzf "$archive" | grep -Fxq 'OpenOrbis/PS4Toolchain/include/math.h'
-          tar -tzf "$archive" | grep -Fxq 'OpenOrbis/PS4Toolchain/include/time.h'
-          tar -tzf "$archive" | grep -Fxq 'OpenOrbis/PS4Toolchain/link.x'
+          # Save the listing first: grep -q in a pipe can close tar's stdout early and trigger
+          # SIGPIPE under this workflow's pipefail setting, even when the expected file exists.
+          listing="$RUNNER_TEMP/openorbis-archive-list.txt"
+          tar -tzf "$archive" > "$listing"
+          grep -Fx 'OpenOrbis/PS4Toolchain/include/math.h' "$listing" >/dev/null
+          grep -Fx 'OpenOrbis/PS4Toolchain/include/time.h' "$listing" >/dev/null
+          grep -Fx 'OpenOrbis/PS4Toolchain/link.x' "$listing" >/dev/null
           openorbis=/opt/pacbrew/ps4/openorbis
           sudo mkdir -p "$openorbis"
           sudo tar -xzf "$archive" --strip-components=2 -C "$openorbis"
