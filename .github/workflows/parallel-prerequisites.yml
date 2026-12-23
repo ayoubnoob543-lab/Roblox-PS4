@@ -58,8 +58,10 @@ jobs:
           bash "$HOME/ps4-kit/toolchain/prepare-sysroot.sh"
           bash "$HOME/ps4-kit/toolchain/build-libcxx.sh"
           test -f "$PS4_SYSROOT/include/c++/v1/__config"
-          find "$PS4_SYSROOT" -name 'libc++.a' -print -quit | grep -q .
-          find "$PS4_SYSROOT" -name 'libc++abi.a' -print -quit | grep -q .
+          libcxx_archive="$(find "$PS4_SYSROOT" -name 'libc++.a' -print -quit)"
+          libcxxabi_archive="$(find "$PS4_SYSROOT" -name 'libc++abi.a' -print -quit)"
+          test -n "$libcxx_archive"
+          test -n "$libcxxabi_archive"
 
       - name: Record toolchain manifest and archive sysroot base
         run: |
