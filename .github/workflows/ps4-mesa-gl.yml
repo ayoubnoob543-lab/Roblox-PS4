@@ -71,7 +71,7 @@ jobs:
 
       - name: Restore seeded sysroot and pinned ps4-kit
         env:
-          PSB: ${{ github.workspace }}/../ps4kit-build
+          PSB: ${{ runner.temp }}/ps4kit-build
           OPENORBIS: /opt/pacbrew/ps4/openorbis
         run: |
           set -Eeuo pipefail
@@ -93,7 +93,7 @@ jobs:
 
       - name: Build WinePS4 Mesa stack
         env:
-          PSB: ${{ github.workspace }}/../ps4kit-build
+          PSB: ${{ runner.temp }}/ps4kit-build
           OPENORBIS: /opt/pacbrew/ps4/openorbis
           JOBS: "2"
         run: bash scripts/build_mesa_gl_ci.sh
