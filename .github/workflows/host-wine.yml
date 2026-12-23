@@ -6,6 +6,7 @@ on:
       - ".github/workflows/host-wine.yml"
       - "scripts/build_host_wine.sh"
       - "vendor/WinePS4"
+      - "docs/CI-STATUS.md"
   workflow_dispatch:
     inputs:
       build_host_wine:
