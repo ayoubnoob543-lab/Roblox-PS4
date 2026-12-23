@@ -67,11 +67,7 @@ jobs:
           set -Eeuo pipefail
           test -d "$HOME/wine-ps4-build/src/wine"
           test -d "$HOME/wine-ps4-build/build/wine-wow64/include"
-          tar -czf "$RUNNER_TEMP/wineps4-host-wine.tar.gz" --exclude="wine-ps4-build/src/wine/.git" -C "$HOME" \\
-            wine-ps4-build/install/wine-wow64 \\
-            wine-ps4-build/prefix-wow64 \\
-            wine-ps4-build/src/wine \\
-            wine-ps4-build/build/wine-wow64/include
+          tar -czf "$RUNNER_TEMP/wineps4-host-wine.tar.gz" --exclude="wine-ps4-build/src/wine/.git" -C "$HOME" wine-ps4-build/install/wine-wow64 wine-ps4-build/prefix-wow64 wine-ps4-build/src/wine wine-ps4-build/build/wine-wow64/include
 
       - name: Upload host prerequisite artifact
         uses: actions/upload-artifact@v4
