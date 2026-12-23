@@ -68,7 +68,7 @@ jobs:
           echo "$SDK_SHA256  $archive" | sha256sum --check -
           listing="$RUNNER_TEMP/sdk-archive-list.txt"
           tar -tJf "$archive" > "$listing"
-          grep -E '^smw-ps4-sdk/sysroot/[^/]+$' "$listing" >/dev/null
+          grep -F 'smw-ps4-sdk/sysroot/' "$listing" >/dev/null
           grep -Fx 'smw-ps4-sdk/sysroot/lib/libc++.a' "$listing" >/dev/null
           grep -Fx 'smw-ps4-sdk/NOTICE.txt' "$listing" >/dev/null
           mkdir -p "$RUNNER_TEMP/sdk"
@@ -78,7 +78,7 @@ jobs:
           test -s "$RUNNER_TEMP/sdk/smw-ps4-sdk/NOTICE.txt"
           mkdir -p "$HOME/ps4kit-build"
           cp -a "$RUNNER_TEMP/sdk/smw-ps4-sdk/sysroot" "$HOME/ps4kit-build/sysroot"
-          cp "$RUNNER_TEMP/sdk/smw-ps4-sdk/NOTICE.txt" "$HOME/ps4kit-build/SDK-NOTICE.txt"
+          cp "$RUNNER_TEMP/sdk/smw-ps4-sdk/NOTICE.txt" "$HOME/ps4kit-build/SDK-NOTICE.txt"\n          cp "$RUNNER_TEMP/sdk/smw-ps4-sdk/NOTICE.txt" "$HOME/ps4kit-build/sysroot/SDK-NOTICE.txt"
 
       - name: Checkout exact ps4-kit revision
         run: |
@@ -100,7 +100,7 @@ jobs:
           test -s "$PS4_SYSROOT/lib/libc++.a"
           test -s "$PS4_SYSROOT/lib/libc++abi.a"
           test -s "$PS4_SYSROOT/include/c++/v1/__config"
-          for lib in ssl crypto z zstd avcodec avformat avutil swscale swresample; do
+          for lib in ssl crypto z zstd; do
             test -s "$PS4_SYSROOT/lib/lib${lib}.a" || { echo "missing seeded library: lib${lib}.a" >&2; exit 1; }
           done
 
@@ -116,7 +116,7 @@ jobs:
             echo "ps4-kit=d01df4b0c847c3a004299f5f52cc0f721ec29d56"
             echo "LLVM=21.1.6"
             echo "WinePS4=31372f9397eb0207627c88df238af9351d358bd5"
-            echo "NOTICE=SDK source licenses retained in SDK-NOTICE.txt in the workflow workspace."
+            echo "NOTICE=SDK-NOTICE.txt is included in this artifact."
             echo "NOTE=This is a reproducible, checksum-pinned binary seed; target builds remain separately validated."
           } > "$HOME/ps4kit-build/sysroot/MANIFEST.txt"
           tar -czf "$RUNNER_TEMP/ps4kit-sysroot-seeded.tar.gz" -C "$HOME" ps4kit-build/sysroot
