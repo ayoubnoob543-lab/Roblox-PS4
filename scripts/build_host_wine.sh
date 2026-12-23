@@ -16,7 +16,7 @@ mapfile -t PATCH_SUBJECTS < <(sed -nE 's/^Subject: \[PATCH[^]]*\] (.*)$/\1/p' "$
 (( ${#PATCH_SUBJECTS[@]} > 0 )) || { echo "WinePS4 patch series has no subjects" >&2; exit 2; }
 APPLIED_PATCHES=0
 for subject in "${PATCH_SUBJECTS[@]}"; do
-  if git -C "$SRC" log --format=%s | grep -Fqx -- "$subject"; then
+  if git -C "$SRC" log --format=%s | grep -Fq -- "$subject"; then
     ((APPLIED_PATCHES+=1))
   fi
 done
