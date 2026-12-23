@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 KIT="$HOME/ps4-kit"
-PSB="$HOME/ps4kit-build"
+PSB="${PSB:-$HOME/ps4kit-build}"
 OUT="$HOME/wineps4-build"
 WINEPS4="$ROOT/vendor/WinePS4"
 JOBS="${JOBS:-2}"
