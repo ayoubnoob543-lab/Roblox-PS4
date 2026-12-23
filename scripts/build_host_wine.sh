@@ -16,6 +16,31 @@ if git -C "$SRC" apply --reverse --check "$PATCH" >/dev/null 2>&1; then
 else
   git -C "$SRC" -c user.name="WinePS4 CI" -c user.email="ci@users.noreply.github.com" am "$PATCH"
 fi
+
+# WinePS4 targets the PS4's BSD-derived system, where sockaddr_un has sun_len.
+# The host prerequisite is built on Ubuntu/Linux, where that member does not exist.
+# Keep this compatibility adjustment in the host build tree only; do not alter PS4 sources.
+AUDIO_SRC="$SRC/dlls/wineps4.drv/audio.c"
+python3 - "$AUDIO_SRC" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+source = path.read_text()
+bsd_line = "    addr.sun_len = sizeof(addr);"
+guarded = "#ifdef HAVE_STRUCT_SOCKADDR_UN_SUN_LEN\\n" + bsd_line + "\\n#endif"
+if guarded in source:
+    print("Host audio sockaddr_un portability guard already present")
+elif source.count(bsd_line) == 1:
+    path.write_text(source.replace(bsd_line, guarded, 1))
+    print("Applied Linux host guard for sockaddr_un.sun_len")
+else:
+    raise SystemExit(
+        f"Expected exactly one unguarded sun_len assignment in {path}; "
+        f"found {source.count(bsd_line)}. Refusing an ambiguous edit."
+    )
+PY
+
 cd "$BUILD"
 if [[ ! -f config.status ]]; then
   # WinePS4's host-side Vulkan frame copy uses _mm_shuffle_epi8 (SSSE3).
