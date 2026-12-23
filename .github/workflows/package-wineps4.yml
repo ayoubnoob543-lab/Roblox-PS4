@@ -34,6 +34,7 @@ jobs:
       - name: Download verified Wine host prerequisite artifact
         uses: actions/download-artifact@v4
         with:
+          name: wineps4-host-wine11-51450250026
           run-id: 51450250026
           path: ${{ runner.temp }}/host
           github-token: ${{ secrets.GITHUB_TOKEN }}
