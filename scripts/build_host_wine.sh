@@ -14,7 +14,7 @@ if [[ ! -d "$SRC/.git" ]]; then git clone --branch wine-11.0 --depth 1 https://g
 if git -C "$SRC" apply --reverse --check "$PATCH" >/dev/null 2>&1; then
   echo "WinePS4 patch already applied"
 else
-  git -C "$SRC" am "$PATCH"
+  git -C "$SRC" -c user.name="WinePS4 CI" -c user.email="ci@users.noreply.github.com" am "$PATCH"
 fi
 cd "$BUILD"
 if [[ ! -f config.status ]]; then
