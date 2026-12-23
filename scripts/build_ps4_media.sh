@@ -46,9 +46,13 @@ env CC="$KIT/toolchain/bin/ps4-cc" AR="$PS4_AR" RANLIB="$PS4_RANLIB" \
   > "$OUT/logs/freetype-configure.log" 2>&1 || { echo "FreeType configure failed"; cat "$OUT/logs/freetype-configure.log"; grep -n -B8 -A16 -E "conftest|error:|ld.lld|undefined|cannot find|cannot open" "$OUT/freetype-build/config.log" 2>/dev/null | tail -160 || true; exit 1; }
 echo "FreeType configured."
 make -j"$JOBS" > "$OUT/logs/freetype-build.log" 2>&1 || { tail -100 "$OUT/logs/freetype-build.log"; exit 1; }
-make install >> "$OUT/logs/freetype-build.log" 2>&1
-test -s "$OUT/freetype/lib/libfreetype.a"
-test -s "$OUT/freetype/include/ft2build.h"
+make install >> "$OUT/logs/freetype-build.log" 2>&1 || { tail -100 "$OUT/logs/freetype-build.log"; exit 1; }
+if [[ ! -e "$OUT/freetype/include/ft2build.h" && -s "$OUT/freetype/include/freetype2/ft2build.h" ]]; then
+  ln -s freetype2/ft2build.h "$OUT/freetype/include/ft2build.h"
+  ln -s freetype2/freetype "$OUT/freetype/include/freetype"
+fi
+test -s "$OUT/freetype/lib/libfreetype.a" || { find "$OUT/freetype" -maxdepth 4 -type f | head -80; exit 1; }
+test -s "$OUT/freetype/include/ft2build.h" || { find "$OUT/freetype/include" -maxdepth 4 -type f | head -80; exit 1; }
 test -d "$OUT/freetype/include/freetype"
 
 # FFmpeg 7.1.1: build two static variants from the same checksum-pinned source.
