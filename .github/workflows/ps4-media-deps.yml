@@ -78,9 +78,10 @@ jobs:
           archive="$(find "$RUNNER_TEMP/seed-download" -maxdepth 1 -name 'ps4kit-sysroot-seeded.tar.gz' -print -quit)"
           test -s "$archive"
           mkdir -p "$PSB"
-          tar -xzf "$archive" -C "$RUNNER_TEMP"
+          mkdir -p "$RUNNER_TEMP/seed-extract"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/seed-extract"
           mkdir -p "$PSB"
-          cp -a "$RUNNER_TEMP/ps4kit-build/sysroot" "$PSB/sysroot"
+          cp -a "$RUNNER_TEMP/seed-extract/ps4kit-build/sysroot" "$PSB/sysroot"
           git clone https://github.com/iHaiDeeZ/ps4-kit.git "$HOME/ps4-kit"
           git -C "$HOME/ps4-kit" checkout d01df4b0c847c3a004299f5f52cc0f721ec29d56
           test "$(git -C "$HOME/ps4-kit" rev-parse HEAD)" = "d01df4b0c847c3a004299f5f52cc0f721ec29d56"
