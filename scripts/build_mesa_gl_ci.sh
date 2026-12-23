@@ -17,11 +17,38 @@ test -s "$PSB/sysroot/lib/libc++.a" || fail "seeded libc++ missing"
 test -s "$PSB/sysroot/lib/libz.a" || fail "seeded zlib missing"
 test -s "$OPENORBIS/link.x" || fail "OpenOrbis linker script missing"
 
-# The base Mesa tree is pinned by ps4-kit and its patch series. This also prepares
-# the exact cross file, libdrm headers and host Meson environment consumed below.
+# Seed Mesa at the exact kit tag and apply its 35 pinned PS4 patches. Mesa 26.0.8's
+# generic qsort_s probe can false-positive with OpenOrbis headers (the C probe accepts an
+# implicit declaration, while the C++ consumer correctly rejects it); omit that unavailable
+# API for this target before Meson generates HAVE_QSORT_S.
+BASE="$PSB/src/mesa"
+if [[ ! -d "$BASE/.git" ]]; then
+  git clone -q --no-checkout https://gitlab.freedesktop.org/mesa/mesa.git "$BASE"
+  git -C "$BASE" fetch -q origin "refs/tags/mesa-26.0.8:refs/tags/mesa-26.0.8"
+  git -C "$BASE" checkout -q -b ps4-kit mesa-26.0.8
+  git -C "$BASE" -c user.name=ps4-kit -c user.email=ps4-kit@localhost am -q "$KIT"/gpu/mesa-patches/*.patch
+fi
+python3 - "$BASE/meson.build" <<'PY'
+from pathlib import Path
+import sys
+p = Path(sys.argv[1])
+s = p.read_text()
+needle = "  'qsort_s': '',\\n"
+if s.count(needle) == 1:
+    p.write_text(s.replace(needle, "", 1))
+elif s.count(needle) == 0 and "PS4: do not probe qsort_s" in s:
+    pass
+else:
+    raise SystemExit(f"expected one qsort_s feature probe in {p}, found {s.count(needle)}")
+PY
+if ! git -C "$BASE" log --format=%s | grep -Fq "PS4: do not probe qsort_s"; then
+  git -C "$BASE" add meson.build
+  git -C "$BASE" -c user.name="WinePS4 CI" -c user.email="wineps4-ci@users.noreply.github.com" \\
+    commit -m "PS4: do not probe qsort_s absent from OpenOrbis headers"
+fi
+# This creates the exact cross file, libdrm headers and host Meson environment consumed below.
 bash "$KIT/gpu/build-mesa.sh"
 
-BASE="$PSB/src/mesa"
 SRC="$OUT/src/mesa-gl"
 test "$(git -C "$BASE" branch --show-current)" = "ps4-kit" || fail "ps4-kit Mesa branch is not checked out"
 if [[ ! -d "$SRC/.git" ]]; then
