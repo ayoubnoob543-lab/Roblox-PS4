@@ -55,7 +55,9 @@ jobs:
         run: |
           source "$HOME/ps4-kit/toolchain/env.sh"
           mkdir -p "$PS4_SYSROOT"
-          bash "$HOME/ps4-kit/toolchain/prepare-sysroot.sh"
+          # The pinned ps4-kit script invokes prepare-sysroot.sh directly.
+          # Its git mode is non-executable, so normalize the mode in this runner.
+          chmod +x "$HOME/ps4-kit/toolchain/prepare-sysroot.sh"
           bash "$HOME/ps4-kit/toolchain/build-libcxx.sh"
           test -f "$PS4_SYSROOT/include/c++/v1/__config"
           libcxx_archive="$(find "$PS4_SYSROOT" -name 'libc++.a' -print -quit)"
