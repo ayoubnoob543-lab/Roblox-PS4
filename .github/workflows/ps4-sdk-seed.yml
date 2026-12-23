@@ -78,7 +78,8 @@ jobs:
           test -s "$RUNNER_TEMP/sdk/smw-ps4-sdk/NOTICE.txt"
           mkdir -p "$HOME/ps4kit-build"
           cp -a "$RUNNER_TEMP/sdk/smw-ps4-sdk/sysroot" "$HOME/ps4kit-build/sysroot"
-          cp "$RUNNER_TEMP/sdk/smw-ps4-sdk/NOTICE.txt" "$HOME/ps4kit-build/SDK-NOTICE.txt"\n          cp "$RUNNER_TEMP/sdk/smw-ps4-sdk/NOTICE.txt" "$HOME/ps4kit-build/sysroot/SDK-NOTICE.txt"
+          cp "$RUNNER_TEMP/sdk/smw-ps4-sdk/NOTICE.txt" "$HOME/ps4kit-build/SDK-NOTICE.txt"
+          cp "$RUNNER_TEMP/sdk/smw-ps4-sdk/NOTICE.txt" "$HOME/ps4kit-build/sysroot/SDK-NOTICE.txt"
 
       - name: Checkout exact ps4-kit revision
         run: |
