@@ -44,8 +44,7 @@ else:
 PY
 if ! git -C "$BASE" log --format=%s | grep -Fq "PS4: do not probe qsort_s"; then
   git -C "$BASE" add meson.build
-  git -C "$BASE" -c user.name="WinePS4 CI" -c user.email="wineps4-ci@users.noreply.github.com" \\
-    commit -m "PS4: do not probe qsort_s absent from OpenOrbis headers"
+  git -C "$BASE" -c user.name="WinePS4 CI" -c user.email="wineps4-ci@users.noreply.github.com" commit -m "PS4: do not probe qsort_s absent from OpenOrbis headers"
 fi
 # This creates the exact cross file, libdrm headers and host Meson environment consumed below.
 bash "$KIT/gpu/build-mesa.sh"
