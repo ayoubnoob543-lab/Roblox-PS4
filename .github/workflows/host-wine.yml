@@ -1,12 +1,18 @@
 name: Host Wine 11 prerequisite
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/host-wine.yml"
+      - "scripts/build_host_wine.sh"
+      - "vendor/WinePS4"
   workflow_dispatch:
     inputs:
       build_host_wine:
         description: Build Wine 11 WoW64 host prerequisites (not the PS4 PKG)
         required: true
         type: boolean
-        default: false
+        default: true
 permissions:
   contents: read
 concurrency:
@@ -14,7 +20,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   host-wine:
-    if: inputs.build_host_wine
+    if: github.event_name == 'push' || inputs.build_host_wine
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -23,6 +29,13 @@ jobs:
         with:
           submodules: recursive
           fetch-depth: 0
+
+      - name: Report runner capacity
+        run: |
+          echo "CPU: $(nproc)"
+          free -h
+          df -h "$GITHUB_WORKSPACE"
+
       - name: Install Wine host build dependencies
         run: |
           sudo apt-get update
@@ -34,6 +47,7 @@ jobs:
             libwayland-dev libasound2-dev libpulse-dev libcups2-dev libdbus-1-dev \
             libudev-dev libusb-1.0-0-dev libv4l-dev libgstreamer1.0-dev \
             libgstreamer-plugins-base1.0-dev mingw-w64
+
       - name: Cache Wine source, install and prefix
         uses: actions/cache@v4
         with:
@@ -42,16 +56,19 @@ jobs:
             ~/wine-ps4-build/install/wine-wow64
             ~/wine-ps4-build/prefix-wow64
           key: wineps4-host-wine11-${{ runner.os }}-${{ hashFiles('vendor/WinePS4/patches/wine-ps4.patch') }}
+
       - name: Build host Wine 11 WoW64
         env:
           WINE_BUILD_JOBS: "2"
         run: bash scripts/build_host_wine.sh
+
       - name: Archive host prerequisite stage
-        run: tar --zstd -cf "$RUNNER_TEMP/wineps4-host-wine.tar.zst" -C "$HOME" wine-ps4-build/install/wine-wow64 wine-ps4-build/prefix-wow64
+        run: tar -czf "$RUNNER_TEMP/wineps4-host-wine.tar.gz" -C "$HOME" wine-ps4-build/install/wine-wow64 wine-ps4-build/prefix-wow64
+
       - name: Upload host prerequisite artifact
         uses: actions/upload-artifact@v4
         with:
           name: wineps4-host-wine11-${{ github.run_id }}
-          path: ${{ runner.temp }}/wineps4-host-wine.tar.zst
+          path: ${{ runner.temp }}/wineps4-host-wine.tar.gz
           if-no-files-found: error
           retention-days: 7
