@@ -45,11 +45,10 @@ jobs:
             python3 perl make autoconf gettext libxml2-dev libssl-dev \
             libgcrypt20-dev libunwind-dev libcap-dev zlib1g-dev libbz2-dev \
             liblzma-dev libzstd-dev liblz4-dev
-      - name: Cache Wine source, install and prefix
+      - name: Cache Wine install and prefix
         uses: actions/cache@v4
         with:
           path: |
-            ~/wine-ps4-build/src/wine
             ~/wine-ps4-build/install/wine-wow64
             ~/wine-ps4-build/prefix-wow64
           key: wineps4-host-wine11-${{ runner.os }}-${{ hashFiles('vendor/WinePS4/patches/wine-ps4.patch') }}
