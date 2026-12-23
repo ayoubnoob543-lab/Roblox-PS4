@@ -11,6 +11,8 @@ OPENORBIS="${OPENORBIS:-/opt/pacbrew/ps4/openorbis}"
 export PSB OPENORBIS JOBS
 source "$KIT/toolchain/env.sh"
 export PATH="$KIT/toolchain/bin:$PATH"
+# ps4-kit stores these wrappers without executable mode in the pinned revision.
+chmod 0755 "$KIT/toolchain/bin/ps4-cc" "$KIT/toolchain/bin/ps4-c++"
 mkdir -p "$OUT/src" "$OUT/logs"
 
 # Exercise the exact PS4 linker wrapper before Autoconf, and retain its verbose link line.
