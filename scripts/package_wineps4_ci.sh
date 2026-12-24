@@ -64,13 +64,12 @@ replacement = '''    cp -a "$PREFIX" "$tmp"
 # custom action is a 32-bit executable and fails in the WoW64 prefix here.
 needle_prefix = 'PREFIX="$HOME/wine-ps4-build/prefix-wow64"'
 replacement_prefix = '''WINE="$HOME/wine-ps4-build/install/wine-wow64/bin"
-PREFIX="$HOME/wine-ps4-build/prefix-win32"
-if [ ! -s "$PREFIX/system.reg" ]; then
-    rm -rf "$PREFIX"
-    WINEARCH=win32 WINEPREFIX="$PREFIX" WINEDEBUG=-all "$WINE/wineboot" --init
-fi
-WINEARCH=win32 WINEPREFIX="$PREFIX" WINEDEBUG=-all "$WINE/wine" cmd /c ver
-WINEARCH=win32 WINEPREFIX="$PREFIX" "$WINE/wineserver" -w'''
+# Wine 11 is built in WoW64 mode: it cannot create a WINEARCH=win32 prefix.
+# Use the supported WoW64 prefix already prepared by the host build.
+PREFIX="$HOME/wine-ps4-build/prefix-wow64"
+test -s "$PREFIX/system.reg" || { echo "prepared WoW64 Wine prefix is missing" >&2; exit 92; }
+WINEPREFIX="$PREFIX" WINEDEBUG=-all "$WINE/wine" cmd /c ver
+WINEPREFIX="$PREFIX" "$WINE/wineserver" -w'''
 if needle_prefix in s:
     s = s.replace(needle_prefix, replacement_prefix, 1)
 elif 'prefix-win32' not in s:
@@ -88,7 +87,7 @@ msi_new = '''    # Wine MSI has a known cross-architecture custom-action failure
     test -s "$X86_MSI" || { echo "32-bit Wine msiexec missing from installed i386-windows directory: $X86_MSI" >&2; find "$WINE/../lib/wine" -maxdepth 2 -iname '*msiexec*' -print >&2 || true; exit 92; }
     file "$X86_MSI" | grep -q 'PE32 executable' || { echo "installed i386 msiexec.exe is not PE32" >&2; exit 92; }
     echo "Install Wine Mono using the x86 MSI engine (180-second timeout)"
-    if timeout --signal=TERM --kill-after=10s 180s env WINEPREFIX="$tmp" WINEARCH=win32 WINEDEBUG=+loaddll "$WINE/wine" "$X86_MSI" /i "$msi" /qn >"$DIR/msiexec-install.log" 2>&1; then
+    if timeout --signal=TERM --kill-after=10s 180s env WINEPREFIX="$tmp" WINEDEBUG=+loaddll "$WINE/wine" "$X86_MSI" /i "$msi" /qn >"$DIR/msiexec-install.log" 2>&1; then
         :
     else
         msi_status=$?
