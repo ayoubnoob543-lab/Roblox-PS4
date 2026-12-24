@@ -106,6 +106,9 @@ if [[ ! -f config.status ]]; then
 fi
 make -j"${WINE_BUILD_JOBS:-2}"
 make install
+# Do not reuse a prefix from the Actions cache: regenerate it against this exact installed Wine build.
+rm -rf "$WINE_ROOT/prefix-wow64"
+mkdir -p "$WINE_ROOT/prefix-wow64"
 WINEPREFIX="$WINE_ROOT/prefix-wow64" "$PREFIX/bin/wine" wineboot --init
 test -x "$PREFIX/bin/wine"
 test -f "$WINE_ROOT/prefix-wow64/system.reg"
