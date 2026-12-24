@@ -66,7 +66,7 @@ if 'Preflight copied Mono prefix' not in s:
     s = s.replace(needle, replacement, 1)
 msi_old = '    WINEPREFIX="$tmp" WINEDEBUG=-all DISPLAY= WAYLAND_DISPLAY= "$WINE/wine" msiexec /i "$msi" /qn'
 msi_new = '''    echo "Install Wine Mono with a 180-second timeout"
-    if timeout --signal=TERM --kill-after=10s 180s env WINEPREFIX="$tmp" WINEARCH=win64 WINEDEBUG=+loaddll "$WINE/wine" msiexec /i "$msi" /qn >"$DIR/msiexec-install.log" 2>&1; then
+    if timeout --signal=TERM --kill-after=10s 180s env WINEPREFIX="$tmp" WINEARCH=wow64 WINEDEBUG=+loaddll "$WINE/wine" msiexec /i "$msi" /qn >"$DIR/msiexec-install.log" 2>&1; then
         :
     else
         msi_status=$?
