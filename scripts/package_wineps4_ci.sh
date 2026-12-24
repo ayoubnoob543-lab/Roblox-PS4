@@ -25,6 +25,10 @@ test -d "$HOME/wine-ps4-build/src/wine" || fail "host Wine source missing"
 test -d "$HOME/wine-ps4-build/build/wine-wow64/include" || fail "host Wine generated headers missing"
 test -x "$HOME/wine-ps4-build/install/wine-wow64/bin/winegcc" || fail "host winegcc missing"
 test -s "$HOME/wine-ps4-build/prefix-wow64/system.reg" || fail "host Wine prefix missing"
+test -s "$HOME/wine-ps4-build/install/wine-wow64/lib/wine/x86_64-windows/kernel32.dll" || fail "host Wine x64 kernel32.dll missing"
+test -s "$HOME/wine-ps4-build/install/wine-wow64/lib/wine/i386-windows/kernel32.dll" || fail "host Wine x86 kernel32.dll missing"
+WINEPREFIX="$HOME/wine-ps4-build/prefix-wow64" "$HOME/wine-ps4-build/install/wine-wow64/bin/wine" cmd /c ver
+"$HOME/wine-ps4-build/install/wine-wow64/bin/wineserver" -w
 test -s "$HOME/wineps4-build/freetype/lib/libfreetype.a" || fail "PS4 FreeType missing"
 for lib in avformat avcodec avutil swscale swresample; do
   test -s "$HOME/wineps4-build/ffmpeg-media/lib/lib$lib.a" || fail "FFmpeg media lib$lib.a missing"
