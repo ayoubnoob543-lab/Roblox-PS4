@@ -109,6 +109,10 @@ make install
 WINEPREFIX="$WINE_ROOT/prefix-wow64" "$PREFIX/bin/wine" wineboot --init
 test -x "$PREFIX/bin/wine"
 test -f "$WINE_ROOT/prefix-wow64/system.reg"
+test -s "$PREFIX/lib/wine/x86_64-windows/kernel32.dll"
+test -s "$PREFIX/lib/wine/i386-windows/kernel32.dll"
+WINEPREFIX="$WINE_ROOT/prefix-wow64" WINEDEBUG=-all "$PREFIX/bin/wine" cmd /c ver
+"$PREFIX/bin/wineserver" -w
 test -d "$PREFIX/lib/wine/x86_64-windows"
 test -d "$PREFIX/lib/wine/i386-windows"
 echo "Host Wine 11 WoW64 stage completed; PS4-side toolchain/runtime is not built."
