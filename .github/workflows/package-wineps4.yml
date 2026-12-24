@@ -168,12 +168,11 @@ jobs:
             echo "host_wine_version:"
             "$HOME/wine-ps4-build/install/wine-wow64/bin/wine" --version || true
             echo "builtin_dlls:"
-            find "$HOME/wine-ps4-build/install/wine-wow64/lib/wine" -maxdepth 2 -type f \\
-              \( -name kernel32.dll -o -name ntdll.dll -o -name winegstreamer.dll \) -printf '%p %s bytes\\n' 2>/dev/null || true
+            find "$HOME/wine-ps4-build/install/wine-wow64/lib/wine" -maxdepth 2 -type f 2>/dev/null | grep -E '/(kernel32|ntdll|winegstreamer)\.dll$' || true
             echo "prefix_dosdevices:"
             ls -la "$HOME/wine-ps4-build/prefix-wow64/dosdevices" 2>/dev/null || true
             echo "mono_temp_prefix:"
-            find "$HOME/wineps4-build/addons/.prefix" -maxdepth 3 -type l -printf '%p -> %l\\n' 2>/dev/null || true
+            find "$HOME/wineps4-build/addons/.prefix" -maxdepth 3 -type l -ls 2>/dev/null || true
           } > "$diag/summary.txt"
           for path in "$HOME/ps4kit-build/logs" "$HOME/wineps4-build/logs" "$HOME/wineps4-build/freetype-build" "$GITHUB_WORKSPACE/out"; do
             if [[ -e "$path" ]]; then cp -a "$path" "$diag/"; fi
