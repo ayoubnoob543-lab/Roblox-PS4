@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   package:
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.id == 51456279256 && github.event.workflow_run.conclusion == 'success')
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     name: Integrate dependencies, build PKG and audit
     runs-on: ubuntu-24.04
     timeout-minutes: 360
