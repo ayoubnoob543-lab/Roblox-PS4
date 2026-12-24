@@ -63,7 +63,8 @@ replacement = '''    cp -a "$PREFIX" "$tmp"
 # Build Mono's installer prefix as genuine Win32: its REMOVEUSERINSTALLS
 # custom action is a 32-bit executable and fails in the WoW64 prefix here.
 needle_prefix = 'PREFIX="$HOME/wine-ps4-build/prefix-wow64"'
-replacement_prefix = '''PREFIX="$HOME/wine-ps4-build/prefix-win32"
+replacement_prefix = '''WINE="$HOME/wine-ps4-build/install/wine-wow64/bin"
+PREFIX="$HOME/wine-ps4-build/prefix-win32"
 if [ ! -s "$PREFIX/system.reg" ]; then
     rm -rf "$PREFIX"
     WINEARCH=win32 WINEPREFIX="$PREFIX" WINEDEBUG=-all "$WINE/wineboot" --init
