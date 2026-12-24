@@ -174,7 +174,7 @@ jobs:
             echo "mono_temp_prefix:"
             find "$HOME/wineps4-build/addons/.prefix" -maxdepth 3 -type l -ls 2>/dev/null || true
           } > "$diag/summary.txt"
-          for path in "$HOME/ps4kit-build/logs" "$HOME/wineps4-build/logs" "$HOME/wineps4-build/freetype-build" "$GITHUB_WORKSPACE/out"; do
+          for path in "$HOME/ps4kit-build/logs" "$HOME/wineps4-build/logs" "$HOME/wineps4-build/freetype-build" "$HOME/wineps4-build/addons/msiexec-install.log" "$GITHUB_WORKSPACE/out"; do
             if [[ -e "$path" ]]; then cp -a "$path" "$diag/"; fi
           done
 
