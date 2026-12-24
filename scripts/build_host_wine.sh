@@ -109,12 +109,21 @@ make install
 # Do not reuse a prefix from the Actions cache: regenerate it against this exact installed Wine build.
 rm -rf "$WINE_ROOT/prefix-wow64"
 mkdir -p "$WINE_ROOT/prefix-wow64"
-WINEPREFIX="$WINE_ROOT/prefix-wow64" "$PREFIX/bin/wine" wineboot --init
+# Wine 10+ WoW64 uses an explicit wow64 prefix architecture. A win64-only
+# prefix can launch 64-bit tools but fails when MSI custom actions start x86 helpers.
+WINEARCH=wow64 WINEPREFIX="$WINE_ROOT/prefix-wow64" "$PREFIX/bin/wine" wineboot --init
 test -x "$PREFIX/bin/wine"
 test -f "$WINE_ROOT/prefix-wow64/system.reg"
 test -s "$PREFIX/lib/wine/x86_64-windows/kernel32.dll"
 test -s "$PREFIX/lib/wine/i386-windows/kernel32.dll"
 WINEPREFIX="$WINE_ROOT/prefix-wow64" WINEDEBUG=-all "$PREFIX/bin/wine" cmd /c ver
+# Exercise the 32-bit PE loader, not just the 64-bit cmd.exe path.
+cat > "$WINE_ROOT/wow64-smoke.c" <<'EOF'
+int main(void) { return 0; }
+EOF
+"$PREFIX/bin/winegcc" -m32 -o "$WINE_ROOT/wow64-smoke.exe" "$WINE_ROOT/wow64-smoke.c"
+file "$WINE_ROOT/wow64-smoke.exe" | grep -q 'PE32 executable'
+WINEARCH=wow64 WINEPREFIX="$WINE_ROOT/prefix-wow64" WINEDEBUG=-all "$PREFIX/bin/wine" "$WINE_ROOT/wow64-smoke.exe"
 "$PREFIX/bin/wineserver" -w
 test -d "$PREFIX/lib/wine/x86_64-windows"
 test -d "$PREFIX/lib/wine/i386-windows"
