@@ -50,7 +50,7 @@ from pathlib import Path
 import sys
 p = Path(sys.argv[1])
 s = p.read_text()
-needle = '    cp -a "$PREFIX" "$tmp"\\n    echo disable > "$tmp/.update-timestamp"'
+needle = '    cp -a "$PREFIX" "$tmp"\n    echo disable > "$tmp/.update-timestamp"'
 replacement = '''    cp -a "$PREFIX" "$tmp"
     echo disable > "$tmp/.update-timestamp"
     echo "Preflight copied Mono prefix at $tmp"
