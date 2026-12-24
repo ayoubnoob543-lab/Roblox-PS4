@@ -43,6 +43,28 @@ test -s "$HOME/wineps4-build/dxvk-3.1.1/x32/d3d11.dll" || fail "DXVK 3.1.1 x32 m
 mkdir -p "$PSB/logs" "$PSB/host-tools/bin" "$PSB/out"
 
 echo "== Fetch Wine Mono/Gecko and create Mono support package =="
+# Patch only the CI checkout of the pinned submodule: verify the copied prefix
+# before the MSI installer, and let Wine refresh it once if relocation needs it.
+python3 - "$WINEPS4/scripts/fetch-addons.sh" <<'PY'
+from pathlib import Path
+import sys
+p = Path(sys.argv[1])
+s = p.read_text()
+needle = '    cp -a "$PREFIX" "$tmp"\\n    echo disable > "$tmp/.update-timestamp"'
+replacement = '''    cp -a "$PREFIX" "$tmp"
+    echo disable > "$tmp/.update-timestamp"
+    echo "Preflight copied Mono prefix at $tmp"
+    if ! WINEPREFIX="$tmp" WINEDEBUG=-all "$WINE/wine" cmd /c ver; then
+        echo "Copied prefix needs Wine metadata refresh; running wineboot --update"
+        WINEPREFIX="$tmp" WINEDEBUG=-all "$WINE/wineboot" --update
+        WINEPREFIX="$tmp" WINEDEBUG=-all "$WINE/wine" cmd /c ver
+    fi
+    WINEPREFIX="$tmp" "$WINE/wineserver" -w'''
+if 'Preflight copied Mono prefix' not in s:
+    if needle not in s:
+        raise SystemExit('Expected Mono prefix copy block not found; refusing patch')
+    p.write_text(s.replace(needle, replacement, 1))
+PY
 bash "$WINEPS4/scripts/fetch-addons.sh"
 echo "== Generate WineGStreamer media registry delta =="
 bash "$WINEPS4/scripts/make-media-reg.sh"
