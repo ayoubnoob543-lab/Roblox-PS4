@@ -63,7 +63,20 @@ replacement = '''    cp -a "$PREFIX" "$tmp"
 if 'Preflight copied Mono prefix' not in s:
     if needle not in s:
         raise SystemExit('Expected Mono prefix copy block not found; refusing patch')
-    p.write_text(s.replace(needle, replacement, 1))
+    s = s.replace(needle, replacement, 1)
+msi_old = '    WINEPREFIX="$tmp" WINEDEBUG=-all DISPLAY= WAYLAND_DISPLAY= "$WINE/wine" msiexec /i "$msi" /qn'
+msi_new = '''    echo "Preflight Wine Installer (msiexec) on copied prefix"
+    if ! WINEPREFIX="$tmp" WINEARCH=win64 WINEDEBUG=+loaddll "$WINE/wine" msiexec /? >"$DIR/msiexec-preflight.log" 2>&1; then
+        tail -n 120 "$DIR/msiexec-preflight.log" || true
+        echo "msiexec preflight failed on copied prefix" >&2
+        exit 91
+    fi
+    WINEPREFIX="$tmp" WINEARCH=win64 WINEDEBUG=-all "$WINE/wine" msiexec /i "$msi" /qn'''
+if msi_old in s:
+    s = s.replace(msi_old, msi_new, 1)
+elif 'Preflight Wine Installer (msiexec)' not in s:
+    raise SystemExit('Expected Wine Mono msiexec invocation not found; refusing patch')
+p.write_text(s)
 PY
 bash "$WINEPS4/scripts/fetch-addons.sh"
 echo "== Generate WineGStreamer media registry delta =="
