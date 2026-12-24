@@ -73,7 +73,7 @@ msi_new = '''    # Wine MSI has a known cross-architecture custom-action failure
     test -s "$X86_MSI" || { echo "32-bit Wine msiexec missing from installed i386-windows directory: $X86_MSI" >&2; find "$WINE/../lib/wine" -maxdepth 2 -iname '*msiexec*' -print >&2 || true; exit 92; }
     file "$X86_MSI" | grep -q 'PE32 executable' || { echo "installed i386 msiexec.exe is not PE32" >&2; exit 92; }
     echo "Install Wine Mono using the x86 MSI engine (180-second timeout)"
-    if timeout --signal=TERM --kill-after=10s 180s env WINEPREFIX="$tmp" WINEARCH=wow64 WINEDEBUG=+loaddll "$WINE/wine" 'C:\\windows\\syswow64\\msiexec.exe' /i "$msi" /qn >"$DIR/msiexec-install.log" 2>&1; then
+    if timeout --signal=TERM --kill-after=10s 180s env WINEPREFIX="$tmp" WINEARCH=wow64 WINEDEBUG=+loaddll "$WINE/wine" "$X86_MSI" /i "$msi" /qn >"$DIR/msiexec-install.log" 2>&1; then
         :
     else
         msi_status=$?
