@@ -10,6 +10,7 @@ export OPENORBIS="${OPENORBIS:-/opt/pacbrew/ps4/openorbis}"
 export CLANG_VER=21
 export JOBS="${JOBS:-2}"
 export WINEPREFIX="$HOME/wine-ps4-build/prefix-wow64"
+export WINEARCH=wow64
 export WINEDEBUG=-all
 export PATH="$HOME/wine-ps4-build/install/wine-wow64/bin:$PATH"
 source "$HOME/ps4-kit/toolchain/env.sh"
@@ -53,13 +54,15 @@ s = p.read_text()
 needle = '    cp -a "$PREFIX" "$tmp"\n    echo disable > "$tmp/.update-timestamp"'
 replacement = '''    cp -a "$PREFIX" "$tmp"
     echo disable > "$tmp/.update-timestamp"
-    echo "Preflight copied Mono prefix at $tmp"
-    if ! WINEPREFIX="$tmp" WINEDEBUG=-all "$WINE/wine" cmd /c ver; then
-        echo "Copied prefix needs Wine metadata refresh; running wineboot --update"
-        WINEPREFIX="$tmp" WINEDEBUG=-all "$WINE/wineboot" --update
-        WINEPREFIX="$tmp" WINEDEBUG=-all "$WINE/wine" cmd /c ver
-    fi
-    WINEPREFIX="$tmp" "$WINE/wineserver" -w'''
+    echo "Preflight copied WoW64 Mono prefix at $tmp"
+    # Preserve the explicit WoW64 architecture marker while running the MSI.
+    # Check both PE loaders before allowing the installer custom actions to run.
+    WINEARCH=wow64 WINEPREFIX="$tmp" WINEDEBUG=-all "$WINE/wine" cmd /c ver
+    X86_CMD="$WINE/../lib/wine/i386-windows/cmd.exe"
+    test -s "$X86_CMD" || { echo "Wine x86 cmd.exe missing: $X86_CMD" >&2; exit 92; }
+    file "$X86_CMD" | grep -q 'PE32 executable' || { echo "Wine x86 cmd.exe is not PE32" >&2; exit 92; }
+    WINEARCH=wow64 WINEPREFIX="$tmp" WINEDEBUG=-all "$WINE/wine" "$X86_CMD" /c ver
+    WINEARCH=wow64 WINEPREFIX="$tmp" "$WINE/wineserver" -w'''
 # Build Mono's installer prefix as genuine Win32: its REMOVEUSERINSTALLS
 # custom action is a 32-bit executable and fails in the WoW64 prefix here.
 needle_prefix = 'PREFIX="$HOME/wine-ps4-build/prefix-wow64"'
@@ -87,7 +90,7 @@ msi_new = '''    # Wine MSI has a known cross-architecture custom-action failure
     test -s "$X86_MSI" || { echo "32-bit Wine msiexec missing from installed i386-windows directory: $X86_MSI" >&2; find "$WINE/../lib/wine" -maxdepth 2 -iname '*msiexec*' -print >&2 || true; exit 92; }
     file "$X86_MSI" | grep -q 'PE32 executable' || { echo "installed i386 msiexec.exe is not PE32" >&2; exit 92; }
     echo "Install Wine Mono using the x86 MSI engine (180-second timeout)"
-    if timeout --signal=TERM --kill-after=10s 180s env WINEPREFIX="$tmp" WINEDEBUG=+loaddll "$WINE/wine" "$X86_MSI" /i "$msi" /qn >"$DIR/msiexec-install.log" 2>&1; then
+    if timeout --signal=TERM --kill-after=10s 180s env WINEARCH=wow64 WINEPREFIX="$tmp" WINEDEBUG=+loaddll "$WINE/wine" "$X86_MSI" /i "$msi" /qn >"$DIR/msiexec-install.log" 2>&1; then
         :
     else
         msi_status=$?
