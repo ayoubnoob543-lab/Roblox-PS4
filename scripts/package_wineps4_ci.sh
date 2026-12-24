@@ -65,8 +65,15 @@ if 'Preflight copied Mono prefix' not in s:
         raise SystemExit('Expected Mono prefix copy block not found; refusing patch')
     s = s.replace(needle, replacement, 1)
 msi_old = '    WINEPREFIX="$tmp" WINEDEBUG=-all DISPLAY= WAYLAND_DISPLAY= "$WINE/wine" msiexec /i "$msi" /qn'
-msi_new = '''    echo "Install Wine Mono with a 180-second timeout"
-    if timeout --signal=TERM --kill-after=10s 180s env WINEPREFIX="$tmp" WINEARCH=wow64 WINEDEBUG=+loaddll "$WINE/wine" msiexec /i "$msi" /qn >"$DIR/msiexec-install.log" 2>&1; then
+msi_new = '''    # Wine MSI has a known cross-architecture custom-action failure when a 64-bit
+    # msiexec launches the 32-bit REMOVEUSERINSTALLS helper (GetBinaryType path).
+    # Run the x86 MSI engine explicitly so the MSI and its x86 custom actions stay
+    # in the same architecture under WoW64.
+    X86_MSI="$tmp/drive_c/windows/syswow64/msiexec.exe"
+    test -s "$X86_MSI" || { echo "32-bit msiexec missing from copied WoW64 prefix" >&2; exit 92; }
+    file "$X86_MSI" | grep -q 'PE32 executable' || { echo "syswow64/msiexec.exe is not PE32" >&2; exit 92; }
+    echo "Install Wine Mono using the x86 MSI engine (180-second timeout)"
+    if timeout --signal=TERM --kill-after=10s 180s env WINEPREFIX="$tmp" WINEARCH=wow64 WINEDEBUG=+loaddll "$WINE/wine" 'C:\\windows\\syswow64\\msiexec.exe' /i "$msi" /qn >"$DIR/msiexec-install.log" 2>&1; then
         :
     else
         msi_status=$?
