@@ -117,13 +117,13 @@ test -f "$WINE_ROOT/prefix-wow64/system.reg"
 test -s "$PREFIX/lib/wine/x86_64-windows/kernel32.dll"
 test -s "$PREFIX/lib/wine/i386-windows/kernel32.dll"
 WINEPREFIX="$WINE_ROOT/prefix-wow64" WINEDEBUG=-all "$PREFIX/bin/wine" cmd /c ver
-# Exercise the 32-bit PE loader, not just the 64-bit cmd.exe path.
-cat > "$WINE_ROOT/wow64-smoke.c" <<'EOF'
-int main(void) { return 0; }
-EOF
-"$PREFIX/bin/winegcc" -m32 -o "$WINE_ROOT/wow64-smoke.exe" "$WINE_ROOT/wow64-smoke.c"
-file "$WINE_ROOT/wow64-smoke.exe" | grep -q 'PE32 executable'
-WINEARCH=wow64 WINEPREFIX="$WINE_ROOT/prefix-wow64" WINEDEBUG=-all "$PREFIX/bin/wine" "$WINE_ROOT/wow64-smoke.exe"
+# Exercise the 32-bit PE loader directly with Wine's own installed x86 cmd.exe.
+# Avoid winegcc here: it is not needed for a loader smoke test and its import-library
+# search path is not guaranteed to be configured by the host-only install.
+X86_CMD="$PREFIX/lib/wine/i386-windows/cmd.exe"
+test -s "$X86_CMD" || { echo "32-bit Wine cmd.exe missing: $X86_CMD" >&2; exit 2; }
+file "$X86_CMD" | grep -q 'PE32 executable'
+WINEARCH=wow64 WINEPREFIX="$WINE_ROOT/prefix-wow64" WINEDEBUG=-all "$PREFIX/bin/wine" "$X86_CMD" /c ver
 "$PREFIX/bin/wineserver" -w
 test -d "$PREFIX/lib/wine/x86_64-windows"
 test -d "$PREFIX/lib/wine/i386-windows"
