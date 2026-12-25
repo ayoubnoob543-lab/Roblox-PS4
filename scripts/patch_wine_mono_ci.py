@@ -68,7 +68,7 @@ import shutil
 import sys
 from pathlib import Path
 
-inf, source_root, target_root = map(Path, sys.argv[1:])
+inf, source_root, target_root, builtin_root = map(Path, sys.argv[1:])
 sections = {}
 current = None
 for raw in inf.read_text(encoding="utf-8").splitlines():
@@ -98,9 +98,21 @@ def install_section(install_name, source_arch):
         if rel.is_absolute() or ".." in rel.parts or not rel.parts or rel.parts[0].lower() != "microsoft.net":
             raise SystemExit(f"{inf}: unsafe destination: {fields[1]}")
         src = source_root / source_arch / fields[2]
-        dst = target_root / rel / fields[2]
         if not src.is_file():
-            raise SystemExit(f"Wine builtin for {raw} is missing: {src}")
+            # Wine 11 deliberately excludes .NET fake executables from the
+            # prefix's FakeDlls population. Their actual builtins remain in
+            # the installed Wine PE directories; source them there instead.
+            builtin_arch = "i386-windows" if source_arch == "syswow64" else "x86_64-windows"
+            fallback = builtin_root / builtin_arch / fields[2]
+            if fallback.is_file():
+                src = fallback
+                print(f"{fields[2]}: using installed Wine builtin {src}")
+            else:
+                raise SystemExit(
+                    f"Wine builtin for {raw} is missing from prefix ({source_root / source_arch / fields[2]}) "
+                    f"and installed Wine ({fallback})"
+                )
+        dst = target_root / rel / fields[2]
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dst)
         copied += 1
