@@ -88,11 +88,14 @@ msi_new = '''    # The MSI's REMOVEUSERINSTALLS custom action is an x86 helper t
     # that cleanup action while retaining the MSI's file/registry install.
     command -v msiinfo >/dev/null || { echo "msitools (msiinfo) is required" >&2; exit 92; }
     command -v msibuild >/dev/null || { echo "msitools (msibuild) is required" >&2; exit 92; }
-    patched_msi="$DIR/winemono-support-ci.msi"
-    # "$msi" is a Windows Z:\ path for Wine, not a Linux filesystem path.
-    # Copy the source MSI using its native Linux path before editing it.
-    msi_native="$DIR/wine-mono-$MONO/support/winemono-support.msi"
+    # Keep the patched MSI beside its external cabinet: Windows Installer resolves
+    # the Media table's "winemono-support.cab" relative to the MSI's own directory.
+    support_dir="$DIR/wine-mono-$MONO/support"
+    msi_native="$support_dir/winemono-support.msi"
+    cab_native="$support_dir/winemono-support.cab"
     test -s "$msi_native" || { echo "Wine Mono source MSI missing: $msi_native" >&2; exit 92; }
+    test -s "$cab_native" || { echo "Wine Mono cabinet missing beside MSI: $cab_native" >&2; exit 92; }
+    patched_msi="$support_dir/winemono-support-ci.msi"
     cp "$msi_native" "$patched_msi"
     seq_idt="$DIR/InstallExecuteSequence.idt"
     msiinfo export "$patched_msi" InstallExecuteSequence > "$seq_idt"
@@ -113,7 +116,7 @@ p.write_text("\\n".join(header + rows) + "\\n", encoding="utf-8")
 print("Suppressed only REMOVEUSERINSTALLS in the isolated CI MSI database")
 IDT
     msibuild "$patched_msi" -i "$seq_idt"
-    if msiinfo export "$patched_msi" InstallExecuteSequence | grep -q '^REMOVEUSERINSTALLS\\t'; then
+    if msiinfo export "$patched_msi" InstallExecuteSequence | python3 -c 'import sys; rows=sys.stdin.read().splitlines()[3:]; sys.exit(0 if any(row.split("\t", 1)[0] == "REMOVEUSERINSTALLS" for row in rows) else 1)'; then
         echo "REMOVEUSERINSTALLS remains scheduled in patched MSI" >&2
         exit 92
     fi
@@ -138,6 +141,14 @@ elif 'Preflight Wine Installer (msiexec)' not in s:
 p.write_text(s)
 PY
 bash "$WINEPS4/scripts/fetch-addons.sh"
+# A checksum-valid archive is not enough: ensure all shared-install trees contain files.
+for addon in "wine-mono-10.4.1" "wine-gecko-2.47.4-x86" "wine-gecko-2.47.4-x86_64"; do
+  addon_dir="$HOME/wineps4-build/addons/$addon"
+  test -d "$addon_dir" || fail "missing extracted add-on directory: $addon_dir"
+  find "$addon_dir" -type f -print -quit | grep -q . || fail "empty extracted add-on directory: $addon_dir"
+done
+test -s "$HOME/wineps4-build/addons/wine-mono-10.4.1/support/winemono-support.msi" || fail "Wine Mono support MSI missing"
+test -s "$HOME/wineps4-build/addons/wine-mono-10.4.1/support/winemono-support.cab" || fail "Wine Mono support CAB missing"
 echo "== Generate WineGStreamer media registry delta =="
 bash "$WINEPS4/scripts/make-media-reg.sh"
 test -s "$WINEPS4/app/media/system.reg" || fail "media registry delta missing"
