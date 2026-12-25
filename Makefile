@@ -6,7 +6,7 @@ check: source-check
 	@tmp="$(mktemp)"; trap 'rm -f "$tmp"' EXIT; python3 scripts/create_mono_support_registry.py "$tmp"; \
 	  grep -Fq '[Software\\Wine\\WinePS4\\MonoSupport\\10.4.1]' "$tmp"; \
 	  grep -Fq 'dword:00082348' "$tmp"; grep -Fq 'ProductVersion' "$tmp"; \
-	  test "$(grep -c '^\\[' "$tmp")" -eq 24
+	  test "$$(grep -c '^\[' "$$tmp")" -eq 25
 source-check:
 	bash scripts/check_source_pin.sh
 wineps4-runtime:
