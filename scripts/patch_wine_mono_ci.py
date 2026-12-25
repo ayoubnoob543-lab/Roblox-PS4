@@ -21,7 +21,10 @@ def patch(source: str) -> str:
         return source
 
     old_matches = 'matches = [line for line in rows if line.split("\\t", 1)[0] == "REMOVEUSERINSTALLS"]'
-    new_matches = 'suppressed = {"REMOVEUSERINSTALLS", "INSTALLFAKEDLLS", "INSTALLFAKEDLLS64", "UNREGISTERDLLS", "UNREGISTERDLLS64"}\nmatches = [line for line in rows if line.split("\\t", 1)[0] in suppressed]'
+    new_matches = (
+        'suppressed = {"REMOVEUSERINSTALLS", "INSTALLFAKEDLLS", "INSTALLFAKEDLLS64", "UNREGISTERDLLS", "UNREGISTERDLLS64"}\n'
+        'matches = [line for line in rows if line.split("\\t", 1)[0] in suppressed]'
+    )
     if old_matches not in source:
         raise SystemExit("expected REMOVEUSERINSTALLS IDT filter not found; refusing patch")
     source = source.replace(old_matches, new_matches, 1)
