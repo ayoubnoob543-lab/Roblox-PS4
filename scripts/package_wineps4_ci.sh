@@ -57,7 +57,7 @@ MONO_KEYS="$(grep -c '^\[' "$MONO_SUPPORT/system.reg")"
 # Validate only the 14 fake-DLL filenames declared by each INF section.
 # A recursive file count is invalid here: Framework contains other Mono/.NET
 # support files and may contain nested directories unrelated to fake DLLs.
-MONO_COUNTS="$(python3 - "$WINEPS4/support/dotnetfakedlls.inf" "$MONO_SUPPORT/drive_c/windows" <<'WINEPS4_AUDIT_MONO_INF'
+MONO_COUNTS="$(python3 - "$HOME/wineps4-build/addons/wine-mono-10.4.1/support/dotnetfakedlls.inf" "$MONO_SUPPORT/drive_c/windows" <<'WINEPS4_AUDIT_MONO_INF'
 import sys
 from pathlib import Path
 
