@@ -82,15 +82,42 @@ if 'Preflight copied Mono prefix' not in s:
         raise SystemExit('Expected Mono prefix copy block not found; refusing patch')
     s = s.replace(needle, replacement, 1)
 msi_old = '    WINEPREFIX="$tmp" WINEDEBUG=-all DISPLAY= WAYLAND_DISPLAY= "$WINE/wine" msiexec /i "$msi" /qn'
-msi_new = '''    # Wine MSI has a known cross-architecture custom-action failure when a 64-bit
-    # msiexec launches the 32-bit REMOVEUSERINSTALLS helper (GetBinaryType path).
-    # Run the x86 MSI engine explicitly so the MSI and its x86 custom actions stay
-    # in the same architecture under WoW64.
+msi_new = '''    # The MSI's REMOVEUSERINSTALLS custom action is an x86 helper that Wine
+    # cannot start reliably under this WoW64 prefix. It only removes legacy
+    # per-user Mono installs; this is a fresh isolated CI prefix, so suppress
+    # that cleanup action while retaining the MSI's file/registry install.
+    command -v msiinfo >/dev/null || { echo "msitools (msiinfo) is required" >&2; exit 92; }
+    command -v msibuild >/dev/null || { echo "msitools (msibuild) is required" >&2; exit 92; }
+    patched_msi="$DIR/winemono-support-ci.msi"
+    cp "$msi" "$patched_msi"
+    seq_idt="$DIR/InstallExecuteSequence.idt"
+    msiinfo export "$patched_msi" InstallExecuteSequence > "$seq_idt"
+    python3 - "$seq_idt" <<'IDT'
+import sys
+from pathlib import Path
+p = Path(sys.argv[1])
+lines = p.read_text(encoding="utf-8").splitlines()
+if len(lines) < 3:
+    raise SystemExit("Invalid InstallExecuteSequence IDT export")
+header = lines[:3]
+rows = [line for line in lines[3:] if line.strip()]
+matches = [line for line in rows if line.split("\\t", 1)[0] == "REMOVEUSERINSTALLS"]
+if not matches:
+    raise SystemExit("REMOVEUSERINSTALLS was not present in InstallExecuteSequence; refusing silent MSI modification")
+rows = [line for line in rows if line.split("\\t", 1)[0] != "REMOVEUSERINSTALLS"]
+p.write_text("\\n".join(header + rows) + "\\n", encoding="utf-8")
+print("Suppressed only REMOVEUSERINSTALLS in the isolated CI MSI database")
+IDT
+    msibuild "$patched_msi" -i "$seq_idt"
+    if msiinfo export "$patched_msi" InstallExecuteSequence | grep -q '^REMOVEUSERINSTALLS\\t'; then
+        echo "REMOVEUSERINSTALLS remains scheduled in patched MSI" >&2
+        exit 92
+    fi
     X86_MSI="$WINE/../lib/wine/i386-windows/msiexec.exe"
-    test -s "$X86_MSI" || { echo "32-bit Wine msiexec missing from installed i386-windows directory: $X86_MSI" >&2; find "$WINE/../lib/wine" -maxdepth 2 -iname '*msiexec*' -print >&2 || true; exit 92; }
+    test -s "$X86_MSI" || { echo "32-bit Wine msiexec missing: $X86_MSI" >&2; exit 92; }
     file "$X86_MSI" | grep -q 'PE32 executable' || { echo "installed i386 msiexec.exe is not PE32" >&2; exit 92; }
-    echo "Install Wine Mono using the x86 MSI engine (180-second timeout)"
-    if timeout --signal=TERM --kill-after=10s 180s env WINEARCH=wow64 WINEPREFIX="$tmp" WINEDEBUG=+loaddll "$WINE/wine" "$X86_MSI" /i "$msi" /qn >"$DIR/msiexec-install.log" 2>&1; then
+    echo "Install Wine Mono using patched MSI (cleanup custom action disabled)"
+    if timeout --signal=TERM --kill-after=10s 180s env WINEARCH=wow64 WINEPREFIX="$tmp" WINEDEBUG=+loaddll "$WINE/wine" "$X86_MSI" /i "Z:$(echo "$patched_msi" | tr / '\\\\')" /qn >"$DIR/msiexec-install.log" 2>&1; then
         :
     else
         msi_status=$?
