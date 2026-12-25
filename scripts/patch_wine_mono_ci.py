@@ -63,7 +63,7 @@ IDT
     fi
     WINEPREFIX="$tmp" "$WINE/wineserver" -w
     # Recreate the two INF sections without launching installinf-x86.exe.
-    python3 - "$DIR/wine-mono-$MONO/support/dotnetfakedlls.inf" "$PREFIX/drive_c/windows" "$tmp/drive_c/windows" <<'WINEPS4_MANUAL_DOTNET_FAKEDLLS'
+    python3 - "$DIR/wine-mono-$MONO/support/dotnetfakedlls.inf" "$PREFIX/drive_c/windows" "$tmp/drive_c/windows" "$WINE/../lib/wine" <<'WINEPS4_MANUAL_DOTNET_FAKEDLLS'
 import shutil
 import sys
 from pathlib import Path
