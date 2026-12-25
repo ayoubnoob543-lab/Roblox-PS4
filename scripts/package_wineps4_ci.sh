@@ -44,102 +44,19 @@ test -s "$HOME/wineps4-build/dxvk-3.1.1/x32/d3d11.dll" || fail "DXVK 3.1.1 x32 m
 mkdir -p "$PSB/logs" "$PSB/host-tools/bin" "$PSB/out"
 
 echo "== Fetch Wine Mono/Gecko and create Mono support package =="
-# Patch only the CI checkout of the pinned submodule: verify the copied prefix
-# before the MSI installer, and let Wine refresh it once if relocation needs it.
-python3 - "$WINEPS4/scripts/fetch-addons.sh" <<'PY'
-from pathlib import Path
-import sys
-p = Path(sys.argv[1])
-s = p.read_text()
-needle = '    cp -a "$PREFIX" "$tmp"\n    echo disable > "$tmp/.update-timestamp"'
-replacement = '''    cp -a "$PREFIX" "$tmp"
-    echo disable > "$tmp/.update-timestamp"
-    echo "Preflight copied WoW64 Mono prefix at $tmp"
-    # Preserve the explicit WoW64 architecture marker while running the MSI.
-    # Check both PE loaders before allowing the installer custom actions to run.
-    WINEARCH=wow64 WINEPREFIX="$tmp" WINEDEBUG=-all "$WINE/wine" cmd /c ver
-    X86_CMD="$WINE/../lib/wine/i386-windows/cmd.exe"
-    test -s "$X86_CMD" || { echo "Wine x86 cmd.exe missing: $X86_CMD" >&2; exit 92; }
-    file "$X86_CMD" | grep -q 'PE32 executable' || { echo "Wine x86 cmd.exe is not PE32" >&2; exit 92; }
-    WINEARCH=wow64 WINEPREFIX="$tmp" WINEDEBUG=-all "$WINE/wine" "$X86_CMD" /c ver
-    WINEARCH=wow64 WINEPREFIX="$tmp" "$WINE/wineserver" -w'''
-# Build Mono's installer prefix as genuine Win32: its REMOVEUSERINSTALLS
-# custom action is a 32-bit executable and fails in the WoW64 prefix here.
-needle_prefix = 'PREFIX="$HOME/wine-ps4-build/prefix-wow64"'
-replacement_prefix = '''WINE="$HOME/wine-ps4-build/install/wine-wow64/bin"
-# Wine 11 is built in WoW64 mode: it cannot create a WINEARCH=win32 prefix.
-# Use the supported WoW64 prefix already prepared by the host build.
-PREFIX="$HOME/wine-ps4-build/prefix-wow64"
-test -s "$PREFIX/system.reg" || { echo "prepared WoW64 Wine prefix is missing" >&2; exit 92; }
-WINEPREFIX="$PREFIX" WINEDEBUG=-all "$WINE/wine" cmd /c ver
-WINEPREFIX="$PREFIX" "$WINE/wineserver" -w'''
-if needle_prefix in s:
-    s = s.replace(needle_prefix, replacement_prefix, 1)
-elif 'prefix-win32' not in s:
-    raise SystemExit('Mono prefix assignment not found; refusing patch')
-if 'Preflight copied Mono prefix' not in s:
-    if needle not in s:
-        raise SystemExit('Expected Mono prefix copy block not found; refusing patch')
-    s = s.replace(needle, replacement, 1)
-msi_old = '    WINEPREFIX="$tmp" WINEDEBUG=-all DISPLAY= WAYLAND_DISPLAY= "$WINE/wine" msiexec /i "$msi" /qn'
-msi_new = '''    # The MSI's REMOVEUSERINSTALLS custom action is an x86 helper that Wine
-    # cannot start reliably under this WoW64 prefix. It only removes legacy
-    # per-user Mono installs; this is a fresh isolated CI prefix, so suppress
-    # that cleanup action while retaining the MSI's file/registry install.
-    command -v msiinfo >/dev/null || { echo "msitools (msiinfo) is required" >&2; exit 92; }
-    command -v msibuild >/dev/null || { echo "msitools (msibuild) is required" >&2; exit 92; }
-    # Keep the patched MSI beside its external cabinet: Windows Installer resolves
-    # the Media table's "winemono-support.cab" relative to the MSI's own directory.
-    support_dir="$DIR/wine-mono-$MONO/support"
-    msi_native="$support_dir/winemono-support.msi"
-    cab_native="$support_dir/winemono-support.cab"
-    test -s "$msi_native" || { echo "Wine Mono source MSI missing: $msi_native" >&2; exit 92; }
-    test -s "$cab_native" || { echo "Wine Mono cabinet missing beside MSI: $cab_native" >&2; exit 92; }
-    patched_msi="$support_dir/winemono-support-ci.msi"
-    cp "$msi_native" "$patched_msi"
-    seq_idt="$DIR/InstallExecuteSequence.idt"
-    msiinfo export "$patched_msi" InstallExecuteSequence > "$seq_idt"
-    python3 - "$seq_idt" <<'IDT'
-import sys
-from pathlib import Path
-p = Path(sys.argv[1])
-lines = p.read_text(encoding="utf-8").splitlines()
-if len(lines) < 3:
-    raise SystemExit("Invalid InstallExecuteSequence IDT export")
-header = lines[:3]
-rows = [line for line in lines[3:] if line.strip()]
-matches = [line for line in rows if line.split("\\t", 1)[0] == "REMOVEUSERINSTALLS"]
-if not matches:
-    raise SystemExit("REMOVEUSERINSTALLS was not present in InstallExecuteSequence; refusing silent MSI modification")
-rows = [line for line in rows if line.split("\\t", 1)[0] != "REMOVEUSERINSTALLS"]
-p.write_text("\\n".join(header + rows) + "\\n", encoding="utf-8")
-print("Suppressed only REMOVEUSERINSTALLS in the isolated CI MSI database")
-IDT
-    msibuild "$patched_msi" -i "$seq_idt"
-    if msiinfo export "$patched_msi" InstallExecuteSequence | python3 -c 'import sys; rows=sys.stdin.read().splitlines()[3:]; sys.exit(0 if any(row.partition(chr(9))[0] == "REMOVEUSERINSTALLS" for row in rows) else 1)'; then
-        echo "REMOVEUSERINSTALLS remains scheduled in patched MSI" >&2
-        exit 92
-    fi
-    X86_MSI="$WINE/../lib/wine/i386-windows/msiexec.exe"
-    test -s "$X86_MSI" || { echo "32-bit Wine msiexec missing: $X86_MSI" >&2; exit 92; }
-    file "$X86_MSI" | grep -q 'PE32 executable' || { echo "installed i386 msiexec.exe is not PE32" >&2; exit 92; }
-    echo "Install Wine Mono using patched MSI (cleanup custom action disabled)"
-    if timeout --signal=TERM --kill-after=10s 180s env WINEARCH=wow64 WINEPREFIX="$tmp" WINEDEBUG=+loaddll "$WINE/wine" "$X86_MSI" /i "Z:$(echo "$patched_msi" | tr / '\\\\')" /qn >"$DIR/msiexec-install.log" 2>&1; then
-        :
-    else
-        msi_status=$?
-        tail -n 120 "$DIR/msiexec-install.log" || true
-        WINEPREFIX="$tmp" "$WINE/wineserver" -k || true
-        echo "Wine Mono MSI failed or timed out (status=$msi_status)" >&2
-        exit 91
-    fi
-    WINEPREFIX="$tmp" "$WINE/wineserver" -w'''
-if msi_old in s:
-    s = s.replace(msi_old, msi_new, 1)
-elif 'Preflight Wine Installer (msiexec)' not in s:
-    raise SystemExit('Expected Wine Mono msiexec invocation not found; refusing patch')
-p.write_text(s)
-PY
+# Seed Mono's support registry directly, without running the MSI or its
+# INSTALLFAKEDLLS/REMOVEUSERINSTALLS custom actions. The upstream fetch script
+# detects this complete support directory and therefore only fetches Mono/Gecko.
+ADDONS="$HOME/wineps4-build/addons"
+MONO_SUPPORT="$ADDONS/mono-support-10.4.1"
+rm -rf "$MONO_SUPPORT"
+python3 "$ROOT/scripts/create_mono_support_registry.py" "$MONO_SUPPORT/system.reg"
+test -s "$MONO_SUPPORT/system.reg" || fail "manual Wine Mono registry seed missing"
+grep -Fq '[Software\\\\Wine\\\\WinePS4\\\\MonoSupport\\\\10.4.1]' "$MONO_SUPPORT/system.reg" || fail "Mono support marker missing"
+grep -Fq 'InstallRoot' "$MONO_SUPPORT/system.reg" || fail "Mono .NET InstallRoot missing"
+grep -Fq 'dword:00082348' "$MONO_SUPPORT/system.reg" || fail "Mono .NET v4 Release registration missing"
+grep -Fq 'ProductVersion' "$MONO_SUPPORT/system.reg" || fail "Mono XNA registration missing"
+echo "== Fetch Wine Mono/Gecko and use MSI-free Mono registry support =="
 bash "$WINEPS4/scripts/fetch-addons.sh"
 # A checksum-valid archive is not enough: ensure all shared-install trees contain files.
 for addon in "wine-mono-10.4.1" "wine-gecko-2.47.4-x86" "wine-gecko-2.47.4-x86_64"; do
