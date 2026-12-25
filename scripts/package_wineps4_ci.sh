@@ -116,7 +116,7 @@ p.write_text("\\n".join(header + rows) + "\\n", encoding="utf-8")
 print("Suppressed only REMOVEUSERINSTALLS in the isolated CI MSI database")
 IDT
     msibuild "$patched_msi" -i "$seq_idt"
-    if msiinfo export "$patched_msi" InstallExecuteSequence | python3 -c 'import sys; rows=sys.stdin.read().splitlines()[3:]; sys.exit(0 if any(row.split("\t", 1)[0] == "REMOVEUSERINSTALLS" for row in rows) else 1)'; then
+    if msiinfo export "$patched_msi" InstallExecuteSequence | python3 -c 'import sys; rows=sys.stdin.read().splitlines()[3:]; sys.exit(0 if any(row.partition(chr(9))[0] == "REMOVEUSERINSTALLS" for row in rows) else 1)'; then
         echo "REMOVEUSERINSTALLS remains scheduled in patched MSI" >&2
         exit 92
     fi
