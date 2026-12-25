@@ -54,11 +54,60 @@ MONO_SUPPORT="$HOME/wineps4-build/addons/mono-support-10.4.1"
 test -s "$MONO_SUPPORT/system.reg" || fail "Wine Mono MSI registry delta missing"
 MONO_KEYS="$(grep -c '^\[' "$MONO_SUPPORT/system.reg")"
 [[ "$MONO_KEYS" -ge 80 ]] || fail "Wine Mono registry delta incomplete: only $MONO_KEYS keys"
-MONO_FAKE32="$(find "$MONO_SUPPORT/drive_c/windows/Microsoft.NET/Framework" -type f ! -path "*/Framework64/*" 2>/dev/null | wc -l)"
-MONO_FAKE64="$(find "$MONO_SUPPORT/drive_c/windows/Microsoft.NET/Framework64" -type f 2>/dev/null | wc -l)"
+# Validate only the 14 fake-DLL filenames declared by each INF section.
+# A recursive file count is invalid here: Framework contains other Mono/.NET
+# support files and may contain nested directories unrelated to fake DLLs.
+MONO_COUNTS="$(python3 - "$WINEPS4/support/dotnetfakedlls.inf" "$MONO_SUPPORT/drive_c/windows" <<'WINEPS4_AUDIT_MONO_INF'
+import sys
+from pathlib import Path
+
+inf, root = Path(sys.argv[1]), Path(sys.argv[2])
+sections = {}
+current = None
+for raw in inf.read_text(encoding="utf-8").splitlines():
+    line = raw.split(";", 1)[0].strip()
+    if not line:
+        continue
+    if line.startswith("[") and line.endswith("]"):
+        current = line[1:-1].strip()
+        sections[current] = []
+    elif current:
+        sections[current].append(line)
+
+def expected(section, arch):
+    name = next((line.split("=", 1)[1].strip() for line in sections.get(section, [])
+                 if line.lower().startswith("winefakedlls=")), None)
+    if not name or name not in sections:
+        raise SystemExit(f"{inf}: missing WineFakeDlls section for {section}")
+    paths = []
+    for row in sections[name]:
+        fields = [part.strip() for part in row.split(",")]
+        if len(fields) != 3 or fields[0] != "10" or not fields[2]:
+            raise SystemExit(f"{inf}: malformed fake-DLL row: {row}")
+        rel = Path(fields[1].replace("\\", "/"))
+        if rel.is_absolute() or ".." in rel.parts or not rel.parts or rel.parts[0].lower() != "microsoft.net":
+            raise SystemExit(f"{inf}: unsafe destination: {fields[1]}")
+        if arch == "x64":
+            rel = Path(*[("Framework64" if p.lower() == "framework" else p) for p in rel.parts])
+        paths.append(root / rel / fields[2])
+    if len(paths) != 14:
+        raise SystemExit(f"{section}: expected 14 INF entries, found {len(paths)}")
+    missing = [str(p) for p in paths if not p.is_file()]
+    if missing:
+        raise SystemExit(f"{section}: {len(missing)} INF-listed files missing: " + ", ".join(missing))
+    return paths
+
+x86 = expected("DefaultInstall", "x86")
+x64 = expected("DefaultInstall.ntamd64", "x64")
+if set(x86) & set(x64):
+    raise SystemExit("x86 and x64 INF destinations overlap in final Mono support tree")
+print(f"{len(x86)} {len(x64)}")
+WINEPS4_AUDIT_MONO_INF
+)"
+read -r MONO_FAKE32 MONO_FAKE64 <<< "$MONO_COUNTS"
 [[ "$MONO_FAKE32" -eq 14 ]] || fail "Wine Mono x86 Framework fake DLLs incomplete: $MONO_FAKE32/14"
 [[ "$MONO_FAKE64" -eq 14 ]] || fail "Wine Mono x64 Framework fake DLLs incomplete: $MONO_FAKE64/14"
-echo "Wine Mono support verified: $MONO_KEYS registry keys, $MONO_FAKE32 x86 and $MONO_FAKE64 x64 fake DLLs"
+echo "Wine Mono support verified: $MONO_KEYS registry keys, $MONO_FAKE32 x86 and $MONO_FAKE64 x64 INF-listed fake DLLs"
 # A checksum-valid archive is not enough: ensure all shared-install trees contain files.
 for addon in "wine-mono-10.4.1" "wine-gecko-2.47.4-x86" "wine-gecko-2.47.4-x86_64"; do
   addon_dir="$HOME/wineps4-build/addons/$addon"
