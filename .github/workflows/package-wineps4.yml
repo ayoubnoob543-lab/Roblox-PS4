@@ -6,7 +6,7 @@ on:
     branches: [main]
     paths:
       - 'scripts/package_wineps4_ci.sh'
-      - 'scripts/create_mono_support_registry.py'
+      - 'scripts/patch_wine_mono_ci.py'
       - '.github/workflows/package-wineps4.yml'
       - 'Makefile'
   workflow_run:
