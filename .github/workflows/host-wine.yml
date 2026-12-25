@@ -5,7 +5,6 @@ on:
     paths:
       - ".github/workflows/host-wine.yml"
       - "scripts/build_host_wine.sh"
-      - "scripts/package_wineps4_ci.sh"
       - "vendor/WinePS4"
   workflow_dispatch:
     inputs:
