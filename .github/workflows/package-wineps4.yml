@@ -2,13 +2,6 @@ name: Build and audit WinePS4 PKG
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'scripts/package_wineps4_ci.sh'
-      - 'scripts/patch_wine_mono_ci.py'
-      - '.github/workflows/package-wineps4.yml'
-      - 'Makefile'
   workflow_run:
     workflows: ["Host Wine 11 prerequisite"]
     types: [completed]
@@ -18,13 +11,9 @@ permissions:
   contents: read
   actions: read
 
-concurrency:
-  group: wineps4-package-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
   package:
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event.workflow_run.conclusion == 'success'
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     name: Integrate dependencies, build PKG and audit
     runs-on: ubuntu-24.04
     timeout-minutes: 360
