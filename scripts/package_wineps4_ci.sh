@@ -44,19 +44,11 @@ test -s "$HOME/wineps4-build/dxvk-3.1.1/x32/d3d11.dll" || fail "DXVK 3.1.1 x32 m
 mkdir -p "$PSB/logs" "$PSB/host-tools/bin" "$PSB/out"
 
 echo "== Fetch Wine Mono/Gecko and create Mono support package =="
-# Seed Mono's support registry directly, without running the MSI or its
-# INSTALLFAKEDLLS/REMOVEUSERINSTALLS custom actions. The upstream fetch script
-# detects this complete support directory and therefore only fetches Mono/Gecko.
-ADDONS="$HOME/wineps4-build/addons"
-MONO_SUPPORT="$ADDONS/mono-support-10.4.1"
-rm -rf "$MONO_SUPPORT"
-python3 "$ROOT/scripts/create_mono_support_registry.py" "$MONO_SUPPORT/system.reg"
-test -s "$MONO_SUPPORT/system.reg" || fail "manual Wine Mono registry seed missing"
-grep -Fq '[Software\\Wine\\WinePS4\\MonoSupport\\10.4.1]' "$MONO_SUPPORT/system.reg" || fail "Mono support marker missing"
-grep -Fq 'InstallRoot' "$MONO_SUPPORT/system.reg" || fail "Mono .NET InstallRoot missing"
-grep -Fq 'dword:00082348' "$MONO_SUPPORT/system.reg" || fail "Mono .NET v4 Release registration missing"
-grep -Fq 'ProductVersion' "$MONO_SUPPORT/system.reg" || fail "Mono XNA registration missing"
-echo "== Fetch Wine Mono/Gecko and use MSI-free Mono registry support =="
+# Patch the pinned add-on fetcher: keep MSI Registry-table writes, suppress
+# only the five helper custom actions, and recreate framework fake DLLs from
+# the host prefix using the release's own dotnetfakedlls.inf.
+python3 "$ROOT/scripts/patch_wine_mono_ci.py" "$WINEPS4/scripts/fetch-addons.sh"
+bash -n "$WINEPS4/scripts/fetch-addons.sh"
 bash "$WINEPS4/scripts/fetch-addons.sh"
 # A checksum-valid archive is not enough: ensure all shared-install trees contain files.
 for addon in "wine-mono-10.4.1" "wine-gecko-2.47.4-x86" "wine-gecko-2.47.4-x86_64"; do
