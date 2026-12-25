@@ -42,7 +42,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: wineps4-host-wine11-${{ github.event.workflow_run.id || 51802671662 }}
-          run-id: ${{ github.event.workflow_run.id || 51776210414 }}
+          run-id: ${{ github.event.workflow_run.id || 51802671662 }}
           path: ${{ runner.temp }}/host
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
