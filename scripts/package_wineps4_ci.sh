@@ -89,7 +89,11 @@ msi_new = '''    # The MSI's REMOVEUSERINSTALLS custom action is an x86 helper t
     command -v msiinfo >/dev/null || { echo "msitools (msiinfo) is required" >&2; exit 92; }
     command -v msibuild >/dev/null || { echo "msitools (msibuild) is required" >&2; exit 92; }
     patched_msi="$DIR/winemono-support-ci.msi"
-    cp "$msi" "$patched_msi"
+    # "$msi" is a Windows Z:\ path for Wine, not a Linux filesystem path.
+    # Copy the source MSI using its native Linux path before editing it.
+    msi_native="$DIR/wine-mono-$MONO/support/winemono-support.msi"
+    test -s "$msi_native" || { echo "Wine Mono source MSI missing: $msi_native" >&2; exit 92; }
+    cp "$msi_native" "$patched_msi"
     seq_idt="$DIR/InstallExecuteSequence.idt"
     msiinfo export "$patched_msi" InstallExecuteSequence > "$seq_idt"
     python3 - "$seq_idt" <<'IDT'
