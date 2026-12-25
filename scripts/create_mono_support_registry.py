@@ -16,7 +16,7 @@ OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path.home() / "wineps4-build/a
 # not seed Software\\Wow6432Node (which would shadow unrelated HKLM keys).
 KEYS = {
     r"Software\Microsoft\.NETFramework": [
-        ("InstallRoot", "sz", r"C:\windows\Microsoft.NET\Framework64\"),
+        ("InstallRoot", "sz", r"C:\windows\Microsoft.NET\Framework64" + "\\"),
     ],
     r"Software\Microsoft\.NETFramework\policy\v1.0": [],
     r"Software\Microsoft\.NETFramework\policy\v1.1": [],
