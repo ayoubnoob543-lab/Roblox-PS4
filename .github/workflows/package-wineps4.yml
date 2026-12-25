@@ -1,6 +1,8 @@
 name: Build and audit WinePS4 PKG
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
   workflow_run:
     workflows: ["Host Wine 11 prerequisite"]
@@ -39,8 +41,8 @@ jobs:
       - name: Download verified Wine host prerequisite artifact
         uses: actions/download-artifact@v4
         with:
-          name: wineps4-host-wine11-${{ github.event.workflow_run.id || 51557788260 }}
-          run-id: ${{ github.event.workflow_run.id || 51557788260 }}
+          name: wineps4-host-wine11-${{ github.event.workflow_run.id || 51671297647 }}
+          run-id: ${{ github.event.workflow_run.id || 51671297647 }}
           path: ${{ runner.temp }}/host
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
@@ -77,7 +79,7 @@ jobs:
             cmake ninja-build git curl wget xz-utils nasm python3 python3-venv \
             perl autoconf gettext pkg-config libxml2-dev libssl-dev libgcrypt20-dev \
             libunwind-dev libcap-dev zlib1g-dev libbz2-dev liblzma-dev libzstd-dev \
-            liblz4-dev mono-devel rsync file binutils zip unzip glslang-tools spirv-tools \
+            liblz4-dev msitools mono-devel rsync file binutils zip unzip glslang-tools spirv-tools \
             ca-certificates
           curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc >/dev/null
           echo "deb https://apt.llvm.org/noble/ llvm-toolchain-noble-21 main" | sudo tee /etc/apt/sources.list.d/llvm.list
