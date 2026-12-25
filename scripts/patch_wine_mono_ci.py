@@ -97,6 +97,10 @@ def install_section(install_name, source_arch):
         rel = Path(fields[1].replace("\\", "/"))
         if rel.is_absolute() or ".." in rel.parts or not rel.parts or rel.parts[0].lower() != "microsoft.net":
             raise SystemExit(f"{inf}: unsafe destination: {fields[1]}")
+        # Some Wine Mono INF versions reuse Framework paths for the amd64
+        # section. Keep those 64-bit fake DLLs in Framework64, not Framework.
+        if source_arch == "system32":
+            rel = Path(*[("Framework64" if part.lower() == "framework" else part) for part in rel.parts])
         src = source_root / source_arch / fields[2]
         if not src.is_file():
             # Wine 11 deliberately excludes .NET fake executables from the
