@@ -81,7 +81,7 @@ for raw in inf.read_text(encoding="utf-8").splitlines():
     elif current:
         sections[current].append(line)
 
-def install_section(install_name, source_arch):
+def collect_section(install_name, source_arch):
     selected = None
     for line in sections.get(install_name, []):
         if line.lower().startswith("winefakedlls="):
@@ -89,43 +89,68 @@ def install_section(install_name, source_arch):
             break
     if not selected or selected not in sections:
         raise SystemExit(f"{inf}: {install_name} has no WineFakeDlls section")
-    copied = 0
+    rows = []
     for raw in sections[selected]:
         fields = [part.strip() for part in raw.split(",")]
         if len(fields) != 3 or fields[0] != "10" or not fields[2] or Path(fields[2]).name != fields[2]:
             raise SystemExit(f"{inf}: unsupported fake-DLL row: {raw}")
-        rel = Path(fields[1].replace("\\", "/"))
-        if rel.is_absolute() or ".." in rel.parts or not rel.parts or rel.parts[0].lower() != "microsoft.net":
+        original_rel = Path(fields[1].replace("\\", "/"))
+        if original_rel.is_absolute() or ".." in original_rel.parts or not original_rel.parts or original_rel.parts[0].lower() != "microsoft.net":
             raise SystemExit(f"{inf}: unsafe destination: {fields[1]}")
+        target_rel = original_rel
         # Some Wine Mono INF versions reuse Framework paths for the amd64
         # section. Keep those 64-bit fake DLLs in Framework64, not Framework.
         if source_arch == "system32":
-            rel = Path(*[("Framework64" if part.lower() == "framework" else part) for part in rel.parts])
-        src = source_root / source_arch / fields[2]
+            target_rel = Path(*[("Framework64" if part.lower() == "framework" else part) for part in target_rel.parts])
+        rows.append((raw, fields[2], original_rel, target_rel))
+    if len(rows) != 14:
+        raise SystemExit(f"{inf}: expected 14 fake DLLs for {install_name}, got {len(rows)}")
+    return rows
+
+x86_rows = collect_section("DefaultInstall", "syswow64")
+x64_rows = collect_section("DefaultInstall.ntamd64", "system32")
+
+# The MSI File table can lay down fake DLLs before our INF recreation. Remove
+# only the exact INF-listed destinations for both architectures first; this
+# prevents stale amd64 copies remaining in Framework beside the x86 copies.
+for source_arch, rows in (("syswow64", x86_rows), ("system32", x64_rows)):
+    for raw, filename, original_rel, target_rel in rows:
+        stale = target_root / original_rel / filename
+        if stale.is_file():
+            stale.unlink()
+
+def install_rows(install_name, source_arch, rows):
+    builtin_arch = "i386-windows" if source_arch == "syswow64" else "x86_64-windows"
+    for raw, filename, original_rel, target_rel in rows:
+        src = source_root / source_arch / filename
         if not src.is_file():
             # Wine 11 deliberately excludes .NET fake executables from the
             # prefix's FakeDlls population. Their actual builtins remain in
             # the installed Wine PE directories; source them there instead.
-            builtin_arch = "i386-windows" if source_arch == "syswow64" else "x86_64-windows"
-            fallback = builtin_root / builtin_arch / fields[2]
+            fallback = builtin_root / builtin_arch / filename
             if fallback.is_file():
                 src = fallback
-                print(f"{fields[2]}: using installed Wine builtin {src}")
+                print(f"{filename}: using installed Wine builtin {src}")
             else:
                 raise SystemExit(
-                    f"Wine builtin for {raw} is missing from prefix ({source_root / source_arch / fields[2]}) "
+                    f"Wine builtin for {raw} is missing from prefix ({source_root / source_arch / filename}) "
                     f"and installed Wine ({fallback})"
                 )
-        dst = target_root / rel / fields[2]
+        dst = target_root / target_rel / filename
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dst)
-        copied += 1
-    if copied != 14:
-        raise SystemExit(f"{inf}: expected 14 fake DLLs for {install_name}, got {copied}")
-    print(f"{install_name}: copied {copied} framework fake DLLs from {source_arch}")
+    print(f"{install_name}: recreated {len(rows)} framework fake DLLs from {source_arch}")
 
-install_section("DefaultInstall", "syswow64")
-install_section("DefaultInstall.ntamd64", "system32")
+install_rows("DefaultInstall", "syswow64", x86_rows)
+install_rows("DefaultInstall.ntamd64", "system32", x64_rows)
+
+x86_targets = [target_root / rel / name for _, name, _, rel in x86_rows]
+x64_targets = [target_root / rel / name for _, name, _, rel in x64_rows]
+if len(set(x86_targets) & set(x64_targets)):
+    raise SystemExit(f"{inf}: x86 and x64 fake-DLL destinations overlap")
+if not all(path.is_file() for path in x86_targets + x64_targets):
+    raise SystemExit(f"{inf}: one or more recreated fake-DLL destinations are missing")
+print("Wine Mono fake-DLL layout verified: 14 x86 Framework + 14 x64 Framework64")
 WINEPS4_MANUAL_DOTNET_FAKEDLLS
     mkdir -p "$SUP/drive_c"'''
 
