@@ -47,7 +47,7 @@ echo "== Fetch Wine Mono/Gecko and create Mono support package =="
 # Patch the pinned add-on fetcher: keep MSI Registry-table writes, suppress
 # only the five helper custom actions, and recreate framework fake DLLs from
 # the host prefix using the release's own dotnetfakedlls.inf.
-python3 "$ROOT/scripts/patch_wine_mono_ci.py" "$WINEPS4/scripts/fetch-addons.sh" "$WINEPREFIX/drive_c/windows" "$HOME/wineps4-build/addons/.prefix" "$HOME/wine-ps4-build/install/wine-wow64/lib/wine"
+python3 "$ROOT/scripts/patch_wine_mono_ci.py" "$WINEPS4/scripts/fetch-addons.sh"
 bash -n "$WINEPS4/scripts/fetch-addons.sh"
 bash "$WINEPS4/scripts/fetch-addons.sh"
 MONO_SUPPORT="$HOME/wineps4-build/addons/mono-support-10.4.1"
