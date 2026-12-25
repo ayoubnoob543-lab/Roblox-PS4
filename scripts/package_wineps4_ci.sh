@@ -116,6 +116,20 @@ for addon in "wine-mono-10.4.1" "wine-gecko-2.47.4-x86" "wine-gecko-2.47.4-x86_6
 done
 test -s "$HOME/wineps4-build/addons/wine-mono-10.4.1/support/winemono-support.msi" || fail "Wine Mono support MSI missing"
 test -s "$HOME/wineps4-build/addons/wine-mono-10.4.1/support/winemono-support.cab" || fail "Wine Mono support CAB missing"
+echo "== Prepare both Wine regsvr32 builtins for media registration =="
+# wineboot did not materialize regsvr32.exe in this cached WoW64 prefix.
+# Seed each architecture from the exact installed host-Wine builtin tree.
+for spec in "x86_64-windows:system32" "i386-windows:syswow64"; do
+  arch="${spec%%:*}"
+  win_dir="${spec##*:}"
+  source_exe="$HOME/wine-ps4-build/install/wine-wow64/lib/wine/$arch/regsvr32.exe"
+  target_exe="$WINEPREFIX/drive_c/windows/$win_dir/regsvr32.exe"
+  test -s "$source_exe" || fail "host Wine $arch regsvr32.exe missing: $source_exe"
+  mkdir -p "$(dirname "$target_exe")"
+  install -m 0644 "$source_exe" "$target_exe"
+  test -s "$target_exe" || fail "failed to stage $arch regsvr32.exe"
+  file "$target_exe"
+done
 echo "== Generate WineGStreamer media registry delta =="
 bash "$WINEPS4/scripts/make-media-reg.sh"
 test -s "$WINEPS4/app/media/system.reg" || fail "media registry delta missing"
