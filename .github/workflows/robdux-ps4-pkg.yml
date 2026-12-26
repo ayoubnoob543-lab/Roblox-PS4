@@ -124,7 +124,15 @@ jobs:
 
       - name: Configure Orbis runtime
         run: |
-          cmake -S "$RUNNER_TEMP/RobduxPs4/ports/orbis" -B "$RUNNER_TEMP/RobduxPs4/build/orbis-loader-opt" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_TOOLCHAIN_FILE="$RUNNER_TEMP/RobduxPs4/ports/orbis/openorbis.cmake" -DOO_PS4_TOOLCHAIN="$OO_PS4_TOOLCHAIN" -DCORDIAL_LINKER_AUDIT=ON -DCORDIAL_ANDROID_SYSROOT="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot" -DZLIB_INCLUDE_DIR="$PS4_ZLIB/include" -DZLIB_LIBRARY="$PS4_ZLIB/lib/libz.a"
+          ANDROID_SYSROOT="$(find "$ANDROID_NDK_HOME" -type f -path '*/sysroot/usr/include/pthread.h' -print -quit | sed 's#/usr/include/pthread.h$##')"
+          if test -z "$ANDROID_SYSROOT"; then
+            echo "Android NDK pthread.h not found under $ANDROID_NDK_HOME"
+            find "$ANDROID_NDK_HOME" -maxdepth 6 -type f -name pthread.h -print | head -40
+            exit 1
+          fi
+          echo "Verified Android sysroot: $ANDROID_SYSROOT"
+          test -f "$ANDROID_SYSROOT/usr/include/pthread.h"
+          cmake -S "$RUNNER_TEMP/RobduxPs4/ports/orbis" -B "$RUNNER_TEMP/RobduxPs4/build/orbis-loader-opt" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_TOOLCHAIN_FILE="$RUNNER_TEMP/RobduxPs4/ports/orbis/openorbis.cmake" -DOO_PS4_TOOLCHAIN="$OO_PS4_TOOLCHAIN" -DCORDIAL_LINKER_AUDIT=ON -DCORDIAL_ANDROID_SYSROOT="$ANDROID_SYSROOT" -DZLIB_INCLUDE_DIR="$PS4_ZLIB/include" -DZLIB_LIBRARY="$PS4_ZLIB/lib/libz.a"
           sha256sum "$OO_PS4_TOOLCHAIN/lib/libc.a"
 
       - name: Compile modified PS4 runtime
