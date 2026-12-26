@@ -38,7 +38,7 @@ struct NativeGamepadBridge {
     bool clear_exception(const char* stage,FILE* out){
         if(!env || !env->ExceptionCheck())return true;
         env->ExceptionClear();
-        cordial::diagnostic_report(out,"NATIVE_GAMEPAD JNI exception at %s; native input disabled\\n",stage);
+        cordial::diagnostic_report(out,"NATIVE_GAMEPAD JNI exception at %s; native input disabled\n",stage);
         return false;
     }
     bool connect(JNIEnv* e,void* guest,FILE* out){
@@ -56,14 +56,14 @@ struct NativeGamepadBridge {
         for(unsigned i=0;i<6;++i){
             *slots[i]=linker::dlsym(guest,names[i]);
             if(!*slots[i]){
-                cordial::diagnostic_report(out,"NATIVE_GAMEPAD missing export %s; retaining legacy input\\n",names[i]);
+                cordial::diagnostic_report(out,"NATIVE_GAMEPAD missing export %s; retaining legacy input\n",names[i]);
                 return false;
             }
         }
         klass=env->FindClass("com/roblox/engine/jni/NativeInputInterface");
         if(!klass){
             clear_exception("FindClass",out);
-            cordial::diagnostic_report(out,"NATIVE_GAMEPAD NativeInputInterface class unavailable\\n");
+            cordial::diagnostic_report(out,"NATIVE_GAMEPAD NativeInputInterface class unavailable\n");
             return false;
         }
         if(!clear_exception("FindClass",out))return false;
@@ -83,7 +83,7 @@ struct NativeGamepadBridge {
             reinterpret_cast<SupportedMotion>(motion_fn)(env,klass,ID,axis,SOURCE_GAMEPAD_JOYSTICK,JNI_TRUE,TYPE_PLAYSTATION);
             if(!clear_exception("supported-motion",out)){disconnect(out);return false;}
         }
-        cordial::diagnostic_report(out,"NATIVE_GAMEPAD bridge connected id=%d type=PlayStation(1) keys=%u axes=%u\\n",ID,unsigned(sizeof(keys)/sizeof(keys[0])),unsigned(sizeof(axes)/sizeof(axes[0])));
+        cordial::diagnostic_report(out,"NATIVE_GAMEPAD bridge connected id=%d type=PlayStation(1) keys=%u axes=%u\n",ID,unsigned(sizeof(keys)/sizeof(keys[0])),unsigned(sizeof(axes)/sizeof(axes[0])));
         return true;
     }
     void disconnect(FILE* out){
@@ -98,7 +98,7 @@ struct NativeGamepadBridge {
         reinterpret_cast<Disconnect>(disconnect_fn)(env,klass,ID);
         clear_exception("disconnect",out);
         connected=false;previous=0;lx=ly=rx=ry=999.f;lt=rt=-1.f;
-        cordial::diagnostic_report(out,"NATIVE_GAMEPAD disconnected id=%d\\n",ID);
+        cordial::diagnostic_report(out,"NATIVE_GAMEPAD disconnected id=%d\n",ID);
     }
     bool send_button(jint key,bool down,FILE* out){
         using Button=void(*)(JNIEnv*,jclass,jint,jint,jint);
@@ -151,7 +151,7 @@ struct NativeGamepadBridge {
 '''
     assert s.count("namespace {") >= 1
     s=s.replace("namespace {","namespace {\\n"+helper,1)
-    open_anchor='''                            cordial::diagnostic_report(out,"INPUT pad opened direct=%d; dpad=pointer cross=click circle=back\\\\n",direct_pad);'''
+    open_anchor='''                            cordial::diagnostic_report(out,"INPUT pad opened direct=%d; dpad=pointer cross=click circle=back\\n",direct_pad);'''
     assert s.count(open_anchor)==1,"pad-open anchor changed"
     s=s.replace(open_anchor,open_anchor+'''
                             if(direct_pad){
@@ -164,7 +164,7 @@ struct NativeGamepadBridge {
                     NativeGamepadBridge native_gamepad;
                     bool native_gamepad_ready=false;''',1)
     # Reconnect on hotplug and deliver native state on every active poll.
-    status_anchor='''                                if(status!=pad_status){cordial::diagnostic_report(out,"INPUT pad status read=%d connected=%u\\\\n",result,unsigned(data.connected));pad_status=status;}'''
+    status_anchor='''                                if(status!=pad_status){cordial::diagnostic_report(out,"INPUT pad status read=%d connected=%u\\n",result,unsigned(data.connected));pad_status=status;}'''
     assert s.count(status_anchor)==1
     s=s.replace(status_anchor,status_anchor+'''
                                 if(direct_pad){
@@ -173,7 +173,7 @@ struct NativeGamepadBridge {
                                     else if((result<0||!data.connected)&&native_gamepad.connected)
                                         native_gamepad.disconnect(out);
                                     if(native_gamepad.connected&&!native_gamepad.update(data,out)){
-                                        cordial::diagnostic_report(out,"NATIVE_GAMEPAD event dispatch failed; disconnecting bridge\\\\n");
+                                        cordial::diagnostic_report(out,"NATIVE_GAMEPAD event dispatch failed; disconnecting bridge\\n");
                                         native_gamepad.disconnect(out);native_gamepad_ready=false;
                                     }
                                 }''',1)
@@ -188,7 +188,7 @@ struct NativeGamepadBridge {
                                     if(turn || looking){
                                         if(!activity->pointer_input(input_exports,pointer.x,pointer.y,dx,dy,turn,-1,-1,
                                                                     turn==looking?-1:int(turn)))return 1;
-                                        if(turn!=looking)cordial::diagnostic_report(out,"INPUT gameplay camera=%d\\\\n",turn);
+                                        if(turn!=looking)cordial::diagnostic_report(out,"INPUT gameplay camera=%d\\n",turn);
                                         looking=turn;
                                     }else if(gameplay.held && pointer_sent){
                                         if(!activity->pointer_input(input_exports,pointer.x,pointer.y,0,0,true,-1,-1))return 1;
@@ -214,17 +214,17 @@ struct NativeGamepadBridge {
     s=s.replace(old,new,1)
     oldptr='''                            auto change=pointer.update(result>=0&&data.connected,data.buttons,data.leftStick.x,data.leftStick.y,dt);
                             if(!pointer_sent||change.moved||change.click_changed||change.back_changed){
-                                if(!activity->pointer_input(input_exports,change.x,change.y,change.dx,change.dy,!pointer_sent||change.moved,change.click_changed?int(change.click):-1,change.back_changed?int(change.back):-1)){cordial::diagnostic_report(out,"FAIL input dispatch: %s\\\\n",activity->error());return 1;}
+                                if(!activity->pointer_input(input_exports,change.x,change.y,change.dx,change.dy,!pointer_sent||change.moved,change.click_changed?int(change.click):-1,change.back_changed?int(change.back):-1)){cordial::diagnostic_report(out,"FAIL input dispatch: %s\\n",activity->error());return 1;}
                                 pointer_sent=true;control_pointer_known=true;control_pointer_x=change.x;control_pointer_y=change.y;++input_events;
-                                cordial::diagnostic_report(out,"INPUT %s x=%.1f y=%.1f click=%d back=%d\\\\n",scripted_click?"synthetic-test":"scePad",change.x,change.y,change.click_changed?int(change.click):-1,change.back_changed?int(change.back):-1);
+                                cordial::diagnostic_report(out,"INPUT %s x=%.1f y=%.1f click=%d back=%d\\n",scripted_click?"synthetic-test":"scePad",change.x,change.y,change.click_changed?int(change.click):-1,change.back_changed?int(change.back):-1);
                             }'''
     newptr='''                            const bool native_gameplay=direct_pad&&native_gamepad_ready&&experience_started>0&&!cursor_mode;
                             if(!native_gameplay && (!native_gamepad_ready || cursor_mode)){
                                 auto change=pointer.update(result>=0&&data.connected,data.buttons,data.leftStick.x,data.leftStick.y,dt);
                                 if(!pointer_sent||change.moved||change.click_changed||change.back_changed){
-                                    if(!activity->pointer_input(input_exports,change.x,change.y,change.dx,change.dy,!pointer_sent||change.moved,change.click_changed?int(change.click):-1,change.back_changed?int(change.back):-1)){cordial::diagnostic_report(out,"FAIL input dispatch: %s\\\\n",activity->error());return 1;}
+                                    if(!activity->pointer_input(input_exports,change.x,change.y,change.dx,change.dy,!pointer_sent||change.moved,change.click_changed?int(change.click):-1,change.back_changed?int(change.back):-1)){cordial::diagnostic_report(out,"FAIL input dispatch: %s\\n",activity->error());return 1;}
                                     pointer_sent=true;control_pointer_known=true;control_pointer_x=change.x;control_pointer_y=change.y;++input_events;
-                                    cordial::diagnostic_report(out,"INPUT %s x=%.1f y=%.1f click=%d back=%d\\\\n",scripted_click?"synthetic-test":"scePad",change.x,change.y,change.click_changed?int(change.click):-1,change.back_changed?int(change.back):-1);
+                                    cordial::diagnostic_report(out,"INPUT %s x=%.1f y=%.1f click=%d back=%d\\n",scripted_click?"synthetic-test":"scePad",change.x,change.y,change.click_changed?int(change.click):-1,change.back_changed?int(change.back):-1);
                                 }
                             }'''
     assert s.count(oldptr)==1,"pointer dispatch block changed"
