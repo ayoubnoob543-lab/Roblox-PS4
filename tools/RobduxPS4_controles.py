@@ -152,7 +152,7 @@ struct NativeGamepadBridge {
 };
 '''
     assert s.count("namespace {") >= 1
-    s=s.replace("namespace {","namespace {\\n"+helper,1)
+    s=s.replace("namespace {","namespace {"+chr(10)+helper,1)
     open_anchor='''                            cordial::diagnostic_report(out,"INPUT pad opened direct=%d; dpad=pointer cross=click circle=back\\n",direct_pad);'''
     assert s.count(open_anchor)==1,"pad-open anchor changed"
     s=s.replace(open_anchor,open_anchor+'''
