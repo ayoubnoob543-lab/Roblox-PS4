@@ -333,7 +333,10 @@ jobs:
                 "FTP deployment must first verify the installed TITLE_ID and write access."
               ]
           }
-          (deploy/"inplace-manifest.json").write_text(json.dumps(manifest,indent=2)+"\\n")
+          (deploy/"inplace-manifest.json").write_text(json.dumps(manifest,indent=2)+"\n")
+          manifest_path=deploy/"inplace-manifest.json"
+          json.loads(manifest_path.read_text(encoding="utf-8"))
+          print("Verified in-place manifest is strict JSON")
           print(json.dumps({"inplace_payload":"PASS","target":manifest["target_title_id"],
                             "files":files},indent=2))
           PY
