@@ -38,14 +38,14 @@ jobs:
             assert(pad.keys(0x0008u|0x2000u|0x8000u|0x1000u|0x0400u|0x0800u|0x0100u|0x0200u|0x0002u,128,128,send));
             assert(events.size()==8); // Escape, E, Q, F, R, Ctrl, Alt, Shift (Circle/Options share Escape)
             cordial::PadPointer ui;
-            auto menu=ui.update(true,0x4000u,128,128,0.016f,false);
+            auto menu=ui.update(true,0x4000u,128,128,0.016f);
             assert(menu.click);
             cordial::PadPointer game;
-            auto jump=game.update(true,0x4000u,128,128,0.016f,true);
+            auto jump=game.update(true,0x4000u,128,128,0.016f);
             assert(!jump.click); // Cross must jump, not fire a mouse click
-            auto touch=game.update(true,0x100000u,128,128,0.016f,true);
+            auto touch=game.update(true,0x100000u,128,128,0.016f);
             assert(touch.click); // touchpad click is mouse click in gameplay
-            auto options=game.update(true,0x0008u,128,128,0.016f,true);
+            auto options=game.update(true,0x0008u,128,128,0.016f);
             assert(options.back);
           }
           CPP
