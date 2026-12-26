@@ -35,7 +35,7 @@ jobs:
             assert(!down.empty());
             down.clear();
             assert(pad.keys(0x0008u|0x2000u|0x8000u|0x1000u|0x0400u|0x0800u|0x0100u|0x0200u|0x0002u,128,128,send));
-            assert(down.size()==9); // Escape, E, Q, F, R, Ctrl, Alt, Shift (plus Circle/Options are one key)
+            assert(down.size()==8); // Escape, E, Q, F, R, Ctrl, Alt, Shift (Circle/Options share Escape)
             cordial::PadPointer ui;
             auto menu=ui.update(true,0x4000u,128,128,0.016f,false);
             assert(menu.click);
