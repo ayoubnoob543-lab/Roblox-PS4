@@ -24,18 +24,19 @@ jobs:
           #include "ports/orbis/runtime/pad_pointer.h"
           #include <cassert>
           #include <vector>
+          #include <utility>
           int main() {
             cordial::GameplayPad pad;
-            std::vector<int> down;
-            auto send=[&](bool pressed,int code){ if(pressed) down.push_back(code); return true; };
+            std::vector<std::pair<int,bool>> events;
+            auto send=[&](bool pressed,int code){ events.emplace_back(code,pressed); return true; };
             assert(pad.keys(0x4000u,128,128,send)); // Cross -> Space
-            assert(!down.empty() && down.back()==57);
-            down.clear();
+            assert(!events.empty() && events.back()==std::make_pair(57,true));
+            events.clear();
             assert(pad.keys(0,128,128,send)); // release all
-            assert(!down.empty());
-            down.clear();
+            assert(!events.empty() && events.back()==std::make_pair(57,false));
+            events.clear();
             assert(pad.keys(0x0008u|0x2000u|0x8000u|0x1000u|0x0400u|0x0800u|0x0100u|0x0200u|0x0002u,128,128,send));
-            assert(down.size()==8); // Escape, E, Q, F, R, Ctrl, Alt, Shift (Circle/Options share Escape)
+            assert(events.size()==8); // Escape, E, Q, F, R, Ctrl, Alt, Shift (Circle/Options share Escape)
             cordial::PadPointer ui;
             auto menu=ui.update(true,0x4000u,128,128,0.016f,false);
             assert(menu.click);
