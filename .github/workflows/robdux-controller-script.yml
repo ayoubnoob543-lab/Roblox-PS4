@@ -1,0 +1,26 @@
+name: Package Robdux controller script
+on:
+  push:
+    paths:
+      - "tools/RobduxPS4_controles.py"
+      - ".github/workflows/robdux-controller-script.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Python syntax
+        run: python3 -m py_compile tools/RobduxPS4_controles.py
+      - name: Package script
+        run: |
+          mkdir -p dist
+          cp tools/RobduxPS4_controles.py dist/RobduxPS4_controles.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RobduxPS4-controles-py
+          path: dist/RobduxPS4_controles.py
+          if-no-files-found: error
+          retention-days: 30
