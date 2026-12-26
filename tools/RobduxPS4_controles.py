@@ -58,26 +58,28 @@ struct NativeGamepadBridge {
             }
         }
         klass=env->FindClass("com/roblox/engine/jni/NativeInputInterface");
-        if(!klass||!clear_exception("FindClass",out)){
+        if(!klass){
+            clear_exception("FindClass",out);
             cordial::diagnostic_report(out,"NATIVE_GAMEPAD NativeInputInterface class unavailable\\n");
             return false;
         }
+        if(!clear_exception("FindClass",out))return false;
         using Connect=void(*)(JNIEnv*,jclass,jint,jint);
         reinterpret_cast<Connect>(connect_fn)(env,klass,ID,TYPE_PLAYSTATION);
         if(!clear_exception("connect",out))return false;
+        connected=true;
         using SupportedKey=void(*)(JNIEnv*,jclass,jint,jint,jboolean,jint);
         const jint keys[]={96,97,99,100,102,103,104,105,106,107,108,109,19,20,21,22,188};
         for(jint key:keys){
             reinterpret_cast<SupportedKey>(key_fn)(env,klass,ID,key,JNI_TRUE,TYPE_PLAYSTATION);
-            if(!clear_exception("supported-key",out))return false;
+            if(!clear_exception("supported-key",out)){disconnect(out);return false;}
         }
         using SupportedMotion=void(*)(JNIEnv*,jclass,jint,jint,jint,jboolean,jint);
         const jint axes[]={0,1,11,14,17,18};
         for(jint axis:axes){
             reinterpret_cast<SupportedMotion>(motion_fn)(env,klass,ID,axis,SOURCE_GAMEPAD_JOYSTICK,JNI_TRUE,TYPE_PLAYSTATION);
-            if(!clear_exception("supported-motion",out))return false;
+            if(!clear_exception("supported-motion",out)){disconnect(out);return false;}
         }
-        connected=true;
         cordial::diagnostic_report(out,"NATIVE_GAMEPAD bridge connected id=%d type=PlayStation(1) keys=%u axes=%u\\n",ID,unsigned(sizeof(keys)/sizeof(keys[0])),unsigned(sizeof(axes)/sizeof(axes[0])));
         return true;
     }
