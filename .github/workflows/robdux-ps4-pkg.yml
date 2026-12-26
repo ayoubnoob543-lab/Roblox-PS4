@@ -204,7 +204,8 @@ jobs:
           p = Path(sys.argv[1])
           s = p.read_text()
           old = "  target_link_libraries(client_probe PRIVATE ZLIB::ZLIB SceSaveData SceAudioOut ScePad SceUserService SceImeDialog SceSysmodule)"
-          new = old + " SceVideoOut"
+          new = old.replace(" SceSysmodule)", " SceSysmodule SceVideoOut)")
+          assert new != old and new.endswith("SceVideoOut)"), "Could not safely add SceVideoOut inside target_link_libraries()"
           assert s.count(old) == 1, "Expected exactly one Orbis client_probe link declaration"
           p.write_text(s.replace(old, new, 1))
           assert new in p.read_text()
