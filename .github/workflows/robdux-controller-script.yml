@@ -1,0 +1,63 @@
+name: Package Robdux controller script
+on:
+  push:
+    paths:
+      - "tools/RobduxPS4_controles.py"
+      - ".github/workflows/robdux-controller-script.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Python syntax
+        run: python3 -m py_compile tools/RobduxPS4_controles.py
+      - name: Fetch real Robdux source and apply patch in isolated checkout
+        run: |
+          git clone --depth 1 https://github.com/NichlasEk/RobduxPs4.git /tmp/RobduxPs4
+          ROBDUX_ROOT=/tmp/RobduxPs4 python3 tools/RobduxPS4_controles.py
+      - name: Compile and exercise PS4 controller mapping
+        run: |
+          cat > /tmp/pad_mapping_test.cpp <<'CPP'
+          #include "ports/orbis/runtime/pad_pointer.h"
+          #include <cassert>
+          #include <vector>
+          #include <utility>
+          int main() {
+            cordial::GameplayPad pad;
+            std::vector<std::pair<int,bool>> events;
+            auto send=[&](bool pressed,int code){ events.emplace_back(code,pressed); return true; };
+            assert(pad.keys(0x4000u,128,128,send)); // Cross -> Space
+            assert(!events.empty() && events.back()==std::make_pair(57,true));
+            events.clear();
+            assert(pad.keys(0,128,128,send)); // release all
+            assert(!events.empty() && events.back()==std::make_pair(57,false));
+            events.clear();
+            assert(pad.keys(0x0008u|0x2000u|0x8000u|0x1000u|0x0400u|0x0800u|0x0100u|0x0200u|0x0002u,128,128,send));
+            assert(events.size()==8); // Escape, E, Q, F, R, Ctrl, Alt, Shift (Circle/Options share Escape)
+            cordial::PadPointer ui;
+            auto menu=ui.update(true,0x4000u,128,128,0.016f,false);
+            assert(menu.click);
+            cordial::PadPointer game;
+            auto jump=game.update(true,0x4000u,128,128,0.016f,true);
+            assert(!jump.click); // Cross must jump, not fire a mouse click
+            auto touch=game.update(true,0x100000u,128,128,0.016f,true);
+            assert(touch.click); // touchpad click is mouse click in gameplay
+            auto options=game.update(true,0x0008u,128,128,0.016f,true);
+            assert(options.back);
+          }
+          CPP
+          g++ -std=c++17 -Wall -Wextra -I /tmp/RobduxPs4 /tmp/pad_mapping_test.cpp -o /tmp/pad_mapping_test
+          /tmp/pad_mapping_test
+      - name: Package script
+        run: |
+          mkdir -p dist
+          cp tools/RobduxPS4_controles.py dist/RobduxPS4_controles.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RobduxPS4-controles-py
+          path: dist/RobduxPS4_controles.py
+          if-no-files-found: error
+          retention-days: 30
