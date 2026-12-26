@@ -113,9 +113,7 @@ jobs:
           p = Path(sys.argv[1])
           s = p.read_text()
           anchor = '#include "../runtime/app_start_trace.h"'
-          additions = '''#include "../runtime/menu_profile.h"
-#include <orbis/Sysmodule.h>
-'''
+          additions = '#include "../runtime/menu_profile.h"\\n#include <orbis/Sysmodule.h>\\n'
           assert s.count(anchor) == 1, "client_probe include anchor changed"
           for line in additions.splitlines():
               if line not in s:
