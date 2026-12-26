@@ -38,10 +38,19 @@ jobs:
           cp -a "$RUNNER_TEMP/cmdtools/cmdline-tools/." "$HOME/android-sdk/cmdline-tools/latest/"
           export ANDROID_HOME="$HOME/android-sdk"
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
-          sdkmanager --sdk_root="$ANDROID_HOME" --licenses </dev/null
-          sdkmanager --sdk_root="$ANDROID_HOME" "ndk;27.2.12479018"
+          # Accept the SDK licenses non-interactively. Feeding EOF here silently
+          # leaves the licenses unaccepted and sdkmanager skips the NDK install.
+          yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses
+          sdkmanager --sdk_root="$ANDROID_HOME" --install "ndk;27.2.12479018"
+          ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          if [ ! -f "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/pthread.h" ]; then
+            echo "NDK installation incomplete: pthread.h missing"
+            find "$ANDROID_HOME" -maxdepth 7 -type f -name pthread.h -print | head -40
+            exit 1
+          fi
+          echo "Verified Android NDK: $ANDROID_NDK_HOME"
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_NDK_HOME" >> "$GITHUB_ENV"
 
       - name: Install OpenOrbis SDK and PS4 libraries
         shell: bash
