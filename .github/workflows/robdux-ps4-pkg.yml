@@ -266,7 +266,7 @@ jobs:
           assert digest == m["sha256"], "PKG SHA256 differs from manifest"
           assert pkg.stat().st_size == m["bytes"], "PKG size differs from manifest"
           assert pkg.stat().st_size >= 10 * 1024 * 1024, "Suspiciously small PKG; refusing upload"
-          assert pkg.read_bytes()[:4] == b"\\x7fCNT", "Unexpected PKG container header"
+          assert pkg.read_bytes()[:4] == bytes.fromhex("7f434e54"), "Unexpected PKG container header"
           sidecar = pathlib.Path(str(pkg) + ".sha256").read_text().split()
           assert sidecar[0] == digest and sidecar[-1] == pkg.name, "SHA256 sidecar mismatch"
           assert m["title_id"] == "RBLX00005", m.get("title_id")
