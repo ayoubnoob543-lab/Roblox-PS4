@@ -120,7 +120,7 @@ jobs:
                   s = s.replace(anchor, additions + anchor, 1)
                   break
           sysmodule = '#include <orbis/Sysmodule.h>'
-          fallback = '''\n#ifndef ORBIS_SYSMODULE_RANDOM\n#define ORBIS_SYSMODULE_RANDOM 0x00BA\n#endif'''
+          fallback = '''\n#ifndef ORBIS_SYSMODULE_RANDOM\n#define ORBIS_SYSMODULE_RANDOM ((enum OrbisSysModule)0x00BA)\n#endif'''
           assert sysmodule in s, "Sysmodule header missing"
           if "define ORBIS_SYSMODULE_RANDOM" not in s:
               s = s.replace(sysmodule, sysmodule + fallback, 1)
