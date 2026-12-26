@@ -5,7 +5,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main]
+    branches: [build/robdux-ps4-pkg]
     paths:
       - ".github/workflows/robdux-ps4-pkg.yml"
       - "tools/RobduxPS4_controles.py"
