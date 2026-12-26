@@ -208,7 +208,7 @@ jobs:
 
       - name: Package separate runtime-only app (Title ID RBLX00005)
         run: |
-          python3 "$RUNNER_TEMP/RobduxPs4/ports/orbis/package-client.py" --build-dir "$RUNNER_TEMP/RobduxPs4/build/orbis-loader-opt" --sdk "$OO_PS4_TOOLCHAIN" --pkgtool "$PKGTOOL" --runtime-only --version 00.02 --title-id RBLX00005 --content-id IV0000-RBLX00005_00-ROBDUXCTRL00005 --output "$RUNNER_TEMP/RobduxPs4/build/robdux-controls-candidate-00.02"
+          python3 "$RUNNER_TEMP/RobduxPs4/ports/orbis/package-client.py" --build-dir "$RUNNER_TEMP/RobduxPs4/build/orbis-loader-opt" --sdk "$OO_PS4_TOOLCHAIN" --pkgtool "$PKGTOOL" --runtime-only --version 00.02 --disk-shader-cache --session-shader-cache --texture-cache-128 --title-id RBLX00005 --content-id IV0000-RBLX00005_00-ROBDUXCTRL00005 --output "$RUNNER_TEMP/RobduxPs4/build/robdux-controls-candidate-00.02"
           python3 "$RUNNER_TEMP/RobduxPs4/ports/orbis/verify-package.py" "$RUNNER_TEMP/RobduxPs4/build/robdux-controls-candidate-00.02/manifest.json"
           python3 - "$RUNNER_TEMP/RobduxPs4/build/robdux-controls-candidate-00.02/manifest.json" <<'PY'
           import json, sys
