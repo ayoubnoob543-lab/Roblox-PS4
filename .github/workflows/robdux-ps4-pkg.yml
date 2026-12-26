@@ -120,8 +120,6 @@ jobs:
                   s = s.replace(anchor, additions + anchor, 1)
                   break
           gl_start = '    cordial_gl_startup_progress(boot_progress,marker_exists("/app0/client-session-shader-cache"));'
-          gl_log = '    std::fprintf(out,"SHADER_DISK_CACHE requested=%d ready=%d\\n",disk_shader_cache,disk_shader_ready);'
-          assert s.count(gl_start) == 0, "GL calls belong to client_probe.cpp, not workflow"
           source_text = p.read_text()
           # Native GL is optional in this build. Guard cache calls unless CMake
           # actually builds and links cordial_gl (CORDIAL_NATIVE_GL).
