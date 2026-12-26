@@ -45,9 +45,40 @@ def request(url, timeout=120):
     with urllib.request.urlopen(req, timeout=timeout) as response:
         return response.read()
 
+def decode_release_list(raw):
+    """Accept a normal GitHub JSON array and concatenated JSON arrays from proxies."""
+    decoder = json.JSONDecoder()
+    text = raw.decode("utf-8-sig").strip()
+    documents = []
+    pos = 0
+    while pos < len(text):
+        while pos < len(text) and text[pos].isspace():
+            pos += 1
+        if pos >= len(text):
+            break
+        value, end = decoder.raw_decode(text, pos)
+        documents.append(value)
+        pos = end
+    releases = []
+    for value in documents:
+        if isinstance(value, list):
+            releases.extend(value)
+        elif isinstance(value, dict) and value.get("tag_name"):
+            releases.append(value)
+        elif isinstance(value, dict) and value.get("message"):
+            raise RuntimeError("GitHub API: " + str(value["message"]))
+        else:
+            raise RuntimeError("Respuesta inesperada de GitHub al listar releases.")
+    if not releases:
+        raise RuntimeError("GitHub no devolvió ningún release.")
+    return releases
+
 def newest_release():
     url = f"https://api.github.com/repos/{OWNER_REPO}/releases?per_page=100"
-    releases = json.loads(request(url, 45).decode("utf-8"))
+    try:
+        releases = decode_release_list(request(url, 45))
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise RuntimeError("Respuesta JSON de GitHub inválida: " + str(exc))
     candidates = []
     for r in releases:
         tag = str(r.get("tag_name", ""))
