@@ -1,194 +1,242 @@
 #!/usr/bin/env python3
-"""Patch the real Robdux PS4 input path (safe, backed-up, revision-checked)."""
+"""Patch Robdux's Orbis input loop to forward DualShock 4 events to Roblox NativeInputInterface."""
 from pathlib import Path
-from datetime import datetime
-import hashlib
-import os
-import shutil
-import sys
+import os, sys
 
-PAD = Path("ports/orbis/runtime/pad_pointer.h")
-PROBE = Path("ports/orbis/linker/client_probe.cpp")
-BRANCH = "tools/robdux-controller-script"
-
-# Full replacement based on the verified upstream OrbisPad bit layout.
-PAD_HEADER = r'''#pragma once
-#include <algorithm>
-#include <cmath>
-#include <cstdint>
-namespace cordial {
-// PS4 OrbisPad button bits: L3=0x2, R3=0x4, OPTIONS=0x8,
-// D-pad=0x10..0x80, L2/R2=0x100/0x200, L1/R1=0x400/0x800,
-// Triangle/Circle/Cross/Square=0x1000/0x2000/0x4000/0x8000,
-// touchpad click=0x100000.
-struct GameplayPad {
-    unsigned held=0;
-    template<class Send> bool keys(uint32_t buttons,uint8_t x,uint8_t y,Send send){
-        // W A S D, Space, E, Q, Escape, F, R, Ctrl, Alt, LeftShift.
-        const int codes[]={17,30,31,32,57,18,16,1,33,19,29,56,42};
-        const bool pressed[]={
-            y<80, x<80, y>176, x>176,
-            (buttons&0x4000u)!=0,                         // Cross: jump
-            (buttons&0x8000u)!=0,                         // Square: interact
-            (buttons&0x1000u)!=0,                         // Triangle: Q/action
-            (buttons&(0x2000u|0x0008u))!=0,               // Circle/OPTIONS: Escape
-            (buttons&0x0400u)!=0,                         // L1: F
-            (buttons&0x0800u)!=0,                         // R1: R
-            (buttons&0x0100u)!=0,                         // L2: Ctrl (pressure-gated)
-            (buttons&0x0200u)!=0,                         // R2: Alt (pressure-gated)
-            (buttons&0x0002u)!=0                          // L3: sprint
+REL = Path("ports/orbis/linker/client_probe.cpp")
+def main():
+    root = Path(os.environ.get("ROBDUX_ROOT", ".")).resolve()
+    p = root / REL
+    s = p.read_text(encoding="utf-8")
+    if "struct NativeGamepadBridge" in s:
+        print("Native gamepad bridge already present; verifying anchors.")
+        if "NATIVE_GAMEPAD bridge connected" in s and "native_gamepad.update(data)" in s:
+            return 0
+        raise SystemExit("Partial native bridge detected; refusing to patch.")
+    helper = r'''
+// Native DualShock 4 -> Roblox NativeInputInterface bridge.
+// PlayStation gamepadType=1; button values are 1=down, 0=up.
+// Axis payloads follow Cordial's measured Vector3 convention.
+struct NativeGamepadBridge {
+    JNIEnv* env=nullptr;
+    jclass klass=nullptr;
+    void* connect_fn=nullptr;
+    void* disconnect_fn=nullptr;
+    void* button_fn=nullptr;
+    void* axis_fn=nullptr;
+    void* key_fn=nullptr;
+    void* motion_fn=nullptr;
+    bool connected=false;
+    uint32_t previous=0;
+    float lx=999.f,ly=999.f,rx=999.f,ry=999.f,lt=-1.f,rt=-1.f;
+    static constexpr jint ID=0;
+    static constexpr jint TYPE_PLAYSTATION=1;
+    static constexpr jint SOURCE_GAMEPAD_JOYSTICK=0x01000411;
+    bool clear_exception(const char* stage,FILE* out){
+        if(!env || !env->ExceptionCheck())return true;
+        env->ExceptionClear();
+        cordial::diagnostic_report(out,"NATIVE_GAMEPAD JNI exception at %s; native input disabled\\n",stage);
+        return false;
+    }
+    template<class Fn,class... Args>
+    bool call(Fn fn,const char* stage,Args... args){
+        if(!fn||!env||!klass)return false;
+        fn(env,klass,args...);
+        return clear_exception(stage,jni_report);
+    }
+    bool connect(JNIEnv* e,void* guest,FILE* out){
+        if(connected)return true;
+        env=e;
+        const char* names[]={
+          "Java_com_roblox_engine_jni_NativeInputInterface_nativeGamepadConnectEventWithGamepadType",
+          "Java_com_roblox_engine_jni_NativeInputInterface_nativeGamepadDisconnectEvent",
+          "Java_com_roblox_engine_jni_NativeInputInterface_nativeGamepadButtonEvent",
+          "Java_com_roblox_engine_jni_NativeInputInterface_nativeGamepadAxisEvent",
+          "Java_com_roblox_engine_jni_NativeInputInterface_nativeSetGamepadSupportedKeyWithGamepadType",
+          "Java_com_roblox_engine_jni_NativeInputInterface_nativeSetGamepadSupportedMotionWithGamepadType"
         };
-        for(unsigned i=0;i<sizeof(codes)/sizeof(codes[0]);++i){
-            const unsigned bit=1u<<i;
-            if(pressed[i]==bool(held&bit))continue;
-            if(!send(pressed[i],codes[i]))return false;
-            held^=bit;
+        void** slots[]={&connect_fn,&disconnect_fn,&button_fn,&axis_fn,&key_fn,&motion_fn};
+        for(unsigned i=0;i<6;++i){
+            *slots[i]=linker::dlsym(guest,names[i]);
+            if(!*slots[i]){
+                cordial::diagnostic_report(out,"NATIVE_GAMEPAD missing export %s; retaining legacy input\\n",names[i]);
+                return false;
+            }
         }
+        klass=env->FindClass("com/roblox/engine/jni/NativeInputInterface");
+        if(!klass||!clear_exception("FindClass",out)){
+            cordial::diagnostic_report(out,"NATIVE_GAMEPAD NativeInputInterface class unavailable\\n");
+            return false;
+        }
+        using Connect=void(*)(JNIEnv*,jclass,jint,jint);
+        reinterpret_cast<Connect>(connect_fn)(env,klass,ID,TYPE_PLAYSTATION);
+        if(!clear_exception("connect",out))return false;
+        using SupportedKey=void(*)(JNIEnv*,jclass,jint,jint,jboolean,jint);
+        const jint keys[]={96,97,99,100,102,103,104,105,106,107,108,109,19,20,21,22,188};
+        for(jint key:keys){
+            reinterpret_cast<SupportedKey>(key_fn)(env,klass,ID,key,JNI_TRUE,TYPE_PLAYSTATION);
+            if(!clear_exception("supported-key",out))return false;
+        }
+        using SupportedMotion=void(*)(JNIEnv*,jclass,jint,jint,jint,jboolean,jint);
+        const jint axes[]={0,1,11,14,17,18};
+        for(jint axis:axes){
+            reinterpret_cast<SupportedMotion>(motion_fn)(env,klass,ID,axis,SOURCE_GAMEPAD_JOYSTICK,JNI_TRUE,TYPE_PLAYSTATION);
+            if(!clear_exception("supported-motion",out))return false;
+        }
+        connected=true;
+        cordial::diagnostic_report(out,"NATIVE_GAMEPAD bridge connected id=%d type=PlayStation(1) keys=%u axes=%u\\n",ID,unsigned(sizeof(keys)/sizeof(keys[0])),unsigned(sizeof(axes)/sizeof(axes[0])));
         return true;
     }
-    static float look(uint8_t axis){
-        const float v=(int(axis)-128)/127.f;
-        return (v<-.2f || v>.2f) ? std::clamp(v,-1.f,1.f) : 0.f;
-    }
-};
-// UI pointer adapter. Cross/touchpad click in menus; touchpad click in gameplay.
-// Circle and OPTIONS both act as Back/Escape. D-pad and left stick navigate.
-struct PadPointer {
-    float x=640,y=397; bool click=false,back=false;
-    struct Change {float x,y,dx,dy;bool moved,click_changed,click,back_changed,back;};
-    Change update(bool connected,uint32_t buttons,uint8_t sx,uint8_t sy,float seconds,bool gameplay=false){
-        const float oldx=x,oldy=y;bool oldclick=click,oldback=back;
-        seconds=std::clamp(seconds,0.f,.1f);
-        if(connected){
-            float dx=axis(sx),dy=axis(sy);
-            if(buttons&0x20u) { dx=1; }
-            if(buttons&0x80u) { dx=-1; }
-            if(buttons&0x40u) { dy=1; }
-            if(buttons&0x10u) { dy=-1; }
-            x=std::clamp(x+dx*500*seconds,0.f,1279.f);
-            y=std::clamp(y+dy*500*seconds,0.f,719.f);
+    void disconnect(FILE* out){
+        if(!connected)return;
+        using Button=void(*)(JNIEnv*,jclass,jint,jint,jint);
+        const jint keys[]={96,97,99,100,102,103,104,105,106,107,108,109,19,20,21,22,188};
+        for(jint key:keys){
+            reinterpret_cast<Button>(button_fn)(env,klass,ID,key,0);
+            if(!clear_exception("release-on-disconnect",out))break;
         }
-        const uint32_t click_mask=gameplay?0x100000u:(0x4000u|0x100000u);
-        click=connected&&(buttons&click_mask);
-        back=connected&&(buttons&(0x2000u|0x0008u));
-        return {x,y,x-oldx,y-oldy,x!=oldx||y!=oldy,click!=oldclick,click,back!=oldback,back};
+        using Disconnect=void(*)(JNIEnv*,jclass,jint);
+        reinterpret_cast<Disconnect>(disconnect_fn)(env,klass,ID);
+        clear_exception("disconnect",out);
+        connected=false;previous=0;lx=ly=rx=ry=999.f;lt=rt=-1.f;
+        cordial::diagnostic_report(out,"NATIVE_GAMEPAD disconnected id=%d\\n",ID);
     }
-private:
-    static float axis(uint8_t v){
-        float a=(int(v)-128)/127.f;
-        return (a>-.18f&&a<.18f)?0.f:std::clamp(a,-1.f,1.f);
+    bool send_button(jint key,bool down,FILE* out){
+        using Button=void(*)(JNIEnv*,jclass,jint,jint,jint);
+        reinterpret_cast<Button>(button_fn)(env,klass,ID,key,down?1:0);
+        return clear_exception("button-event",out);
+    }
+    bool send_axis(jint axis,float x,float y,float z,FILE* out){
+        using Axis=void(*)(JNIEnv*,jclass,jint,jint,jfloat,jfloat,jfloat);
+        reinterpret_cast<Axis>(axis_fn)(env,klass,ID,axis,x,y,z);
+        return clear_exception("axis-event",out);
+    }
+    template<class Pad>
+    bool update(const Pad& d,FILE* out){
+        if(!connected)return false;
+        // OrbisPadData buttons: L3 0x2, R3 0x4, OPTIONS 0x8,
+        // D-pad 0x10..0x80, L2/R2 0x100/0x200, L1/R1 0x400/0x800,
+        // Triangle/Circle/Cross/Square 0x1000/0x2000/0x4000/0x8000,
+        // touchpad click 0x100000.
+        struct Mapping{uint32_t mask;jint key;};
+        static constexpr Mapping map[]={
+          {0x4000,96},{0x2000,97},{0x8000,99},{0x1000,100},
+          {0x0400,102},{0x0800,103},{0x0100,104},{0x0200,105},
+          {0x0002,106},{0x0004,107},{0x0008,108},
+          {0x0001,109},{0x0010,19},{0x0040,20},{0x0080,21},{0x0020,22},
+          {0x100000,188}
+        };
+        uint32_t now=d.buttons;
+        for(const auto& m:map){
+            bool before=(previous&m.mask)!=0,after=(now&m.mask)!=0;
+            if(before!=after&&!send_button(m.key,after,out))return false;
+        }
+        previous=now;
+        auto norm=[](unsigned char v){return std::clamp((float(int(v)-128))/127.f,-1.f,1.f);};
+        float n_lx=norm(d.leftStick.x),n_ly=-norm(d.leftStick.y);
+        float n_rx=norm(d.rightStick.x),n_ry=-norm(d.rightStick.y);
+        float n_lt=std::clamp(float(d.analogButtons.l2)/255.f,0.f,1.f);
+        float n_rt=std::clamp(float(d.analogButtons.r2)/255.f,0.f,1.f);
+        auto changed=[](float a,float b){return std::fabs(a-b)>0.004f;};
+        if(changed(n_lx,lx)||changed(n_ly,ly)){
+            if(!send_axis(0,n_lx,n_ly,0.f,out))return false;lx=n_lx;ly=n_ly;
+        }
+        if(changed(n_rx,rx)||changed(n_ry,ry)){
+            if(!send_axis(11,n_rx,n_ry,0.f,out))return false;rx=n_rx;ry=n_ry;
+        }
+        if(changed(n_lt,lt)){if(!send_axis(17,0.f,0.f,n_lt,out))return false;lt=n_lt;}
+        if(changed(n_rt,rt)){if(!send_axis(18,0.f,0.f,n_rt,out))return false;rt=n_rt;}
+        return true;
     }
 };
-}
 '''
-
-# These anchors must match the upstream source exactly. If upstream changes,
-# refuse the patch instead of editing the wrong code.
-OLD_GAMEPLAY = '''                                    if(!gameplay.keys(active?data.buttons:0,active?data.leftStick.x:128,
-                                                      active?data.leftStick.y:128,send_pad_key))return 1;'''
-NEW_GAMEPLAY = '''                                    uint32_t gameplay_buttons=active?data.buttons:0;
-                                    // Orbis exposes L2/R2 pressure separately from the digital button mask.
-                                    if(active&&data.analogButtons.l2>30)gameplay_buttons|=0x0100u;
-                                    if(active&&data.analogButtons.r2>30)gameplay_buttons|=0x0200u;
-                                    if(!gameplay.keys(gameplay_buttons,active?data.leftStick.x:128,
-                                                      active?data.leftStick.y:128,send_pad_key))return 1;'''
-OLD_POINTER = '''                            auto change=pointer.update(result>=0&&data.connected,data.buttons,data.leftStick.x,data.leftStick.y,dt);'''
-NEW_POINTER = '''                            const bool pointer_gameplay=direct_pad&&(experience_started>0)&&!cursor_mode;
-                            auto change=pointer.update(result>=0&&data.connected,data.buttons,
-                                                       data.leftStick.x,data.leftStick.y,dt,pointer_gameplay);'''
-
-def locate():
-    env_root=os.environ.get("ROBDUX_ROOT")
-    home=Path.home()
-    candidates=[Path(env_root)] if env_root else []
-    candidates += [Path.cwd(),home/"Downloads/RobduxPS4-source/RobduxPs4-main",
-                   home/"Downloads/RobduxPs4-main",home/"source/RobduxPs4"]
-    for start in candidates:
-        if not start.exists(): continue
-        for root in (start,*start.parents):
-            if (root/PAD).is_file() and (root/PROBE).is_file():
-                return root.resolve()
-    for base in (home/"Downloads",home/"Documents"):
-        if base.exists():
-            try:
-                for f in base.glob("**/ports/orbis/runtime/pad_pointer.h"):
-                    root=f.parents[3]
-                    if (root/PROBE).is_file(): return root.resolve()
-            except (OSError,PermissionError):
-                pass
-    return None
-
-def save_backup(path,folder):
-    folder.mkdir(parents=True,exist_ok=True)
-    target=folder/(path.name+"."+datetime.now().strftime("%Y%m%d-%H%M%S-%f")+".bak")
-    shutil.copy2(path,target)
-    return target
-
-def main():
-    root=locate()
-    if not root:
-        print("ERROR: no encuentro el checkout completo de RobduxPs4.")
-        print("Descomprime el repo y ejecuta este .py, o define ROBDUX_ROOT.")
-        return 2
-    pad=root/PAD; probe=root/PROBE
-    old_pad=pad.read_text(encoding="utf-8")
-    old_probe=probe.read_text(encoding="utf-8")
-    if OLD_GAMEPLAY not in old_probe or OLD_POINTER not in old_probe:
-        print("ERROR: client_probe.cpp no coincide con los anclajes verificados.")
-        print("No se ha modificado ningún archivo. Actualiza el script para esta revisión.")
-        return 3
-
-    new_probe=old_probe.replace(OLD_GAMEPLAY,NEW_GAMEPLAY,1).replace(OLD_POINTER,NEW_POINTER,1)
-    if new_probe==old_probe or new_probe.count("pointer_gameplay=direct_pad")!=1:
-        print("ERROR: validación de transformación fallida; no se ha escrito nada.")
-        return 4
-
-    backup_dir=root/"RobduxPS4-backups"
-    b1=save_backup(pad,backup_dir); b2=save_backup(probe,backup_dir)
-    try:
-        pad.write_text(PAD_HEADER,encoding="utf-8",newline="")
-        probe.write_text(new_probe,encoding="utf-8",newline="")
-        if pad.read_text(encoding="utf-8")!=PAD_HEADER or NEW_GAMEPLAY not in probe.read_text(encoding="utf-8") or NEW_POINTER not in probe.read_text(encoding="utf-8"):
-            raise RuntimeError("read-back validation failed")
-    except Exception as exc:
-        shutil.copy2(b1,pad);shutil.copy2(b2,probe)
-        print("ERROR:",exc,"; restored both backups.")
-        return 5
-
-    report=[
-        "Robdux PS4 full exposed-controller mapping",
-        "Repository: "+str(root),
-        "pad_pointer.h SHA256: "+hashlib.sha256(pad.read_bytes()).hexdigest(),
-        "client_probe.cpp SHA256: "+hashlib.sha256(probe.read_bytes()).hexdigest(),
-        "",
-        "MAPPING:",
-        "Left stick: W/A/S/D movement; right stick: camera.",
-        "D-pad: menu pointer/navigation.",
-        "Cross: Space/jump.",
-        "Square: E/interact.",
-        "Triangle: Q/action.",
-        "Circle + OPTIONS: Escape/back/menu.",
-        "L1: F; R1: R; L2 pressure: Ctrl; R2 pressure: Alt; L3: Shift/sprint.",
-        "R3: existing cursor-mode toggle.",
-        "Touchpad click: mouse click in gameplay; Cross or touchpad click in menus.",
-        "",
-        "LIMITS:",
-        "Share/Create and PS button are not exposed by the documented OrbisPadData.buttons bitmask.",
-        "Touch surface finger coordinates/swipes are not mapped; only physical touchpad click is.",
-        "This is keyboard/mouse event emulation through the existing NativeGLInterface callback, not Roblox's native gamepad API.",
-        "Rebuild and install a new PKG before testing. Backups: "+str(backup_dir),
-        "No README, looper.cpp or idle_backoff changes."
-    ]
-    report_path=root/"RobduxPS4-control-audit.txt"
-    report_path.write_text("\\n".join(report)+"\\n",encoding="utf-8")
-    print("OK: patched both production input files.")
-    print("Cross=jump | Square=interact | Triangle=Q | Circle/OPTIONS=Escape")
-    print("L1/R1/L2/R2/L3 mapped; R3 cursor toggle kept; touchpad click enabled.")
-    print("Report:",report_path)
-    print("Backups:",b1,b2)
-    print("NOTE: Share/PS button and touch-surface swipes are not exposed/mapped.")
-    print("Recompile and install the PKG to apply the runtime changes.")
+    assert s.count("namespace {") >= 1
+    s=s.replace("namespace {","namespace {\\n"+helper,1)
+    open_anchor='''                            cordial::diagnostic_report(out,"INPUT pad opened direct=%d; dpad=pointer cross=click circle=back\\\\n",direct_pad);'''
+    assert s.count(open_anchor)==1,"pad-open anchor changed"
+    s=s.replace(open_anchor,open_anchor+'''
+                            if(direct_pad){
+                                native_gamepad_ready=native_gamepad.connect(vm->GetJNIEnv(),guest,out);
+                            }''',1)
+    # Declare the bridge before pad setup so both setup and polling can use it.
+    decl='''                    int pad_handle=-1;'''
+    assert s.count(decl)==1
+    s=s.replace(decl,decl+'''
+                    NativeGamepadBridge native_gamepad;
+                    bool native_gamepad_ready=false;''',1)
+    # Reconnect on hotplug and deliver native state on every active poll.
+    status_anchor='''                                if(status!=pad_status){cordial::diagnostic_report(out,"INPUT pad status read=%d connected=%u\\\\n",result,unsigned(data.connected));pad_status=status;}'''
+    assert s.count(status_anchor)==1
+    s=s.replace(status_anchor,status_anchor+'''
+                                if(direct_pad){
+                                    if(result>=0&&data.connected&&!native_gamepad.connected)
+                                        native_gamepad_ready=native_gamepad.connect(vm->GetJNIEnv(),guest,out);
+                                    else if((result<0||!data.connected)&&native_gamepad.connected)
+                                        native_gamepad.disconnect(out);
+                                    if(native_gamepad.connected&&!native_gamepad.update(data,out)){
+                                        cordial::diagnostic_report(out,"NATIVE_GAMEPAD event dispatch failed; disconnecting bridge\\\\n");
+                                        native_gamepad.disconnect(out);native_gamepad_ready=false;
+                                    }
+                                }''',1)
+    old='''                                if(in_gameplay){
+                                    if(!gameplay.keys(active?data.buttons:0,active?data.leftStick.x:128,
+                                                      active?data.leftStick.y:128,send_pad_key))return 1;
+                                    data.leftStick.x=data.leftStick.y=128; // D-pad still moves the UI pointer.
+                                    const float scale=500.f*std::clamp(dt,0.f,.1f);
+                                    const float dx=active?cordial::GameplayPad::look(data.rightStick.x)*scale:0;
+                                    const float dy=active?cordial::GameplayPad::look(data.rightStick.y)*scale:0;
+                                    const bool turn=dx!=0 || dy!=0;
+                                    if(turn || looking){
+                                        if(!activity->pointer_input(input_exports,pointer.x,pointer.y,dx,dy,turn,-1,-1,
+                                                                    turn==looking?-1:int(turn)))return 1;
+                                        if(turn!=looking)cordial::diagnostic_report(out,"INPUT gameplay camera=%d\\\\n",turn);
+                                        looking=turn;
+                                    }else if(gameplay.held && pointer_sent){
+                                        if(!activity->pointer_input(input_exports,pointer.x,pointer.y,0,0,true,-1,-1))return 1;
+                                    }
+                                }else{'''
+    new='''                                if(in_gameplay){
+                                    if(!native_gamepad_ready){
+                                        if(!gameplay.keys(active?data.buttons:0,active?data.leftStick.x:128,
+                                                          active?data.leftStick.y:128,send_pad_key))return 1;
+                                        data.leftStick.x=data.leftStick.y=128;
+                                        const float scale=500.f*std::clamp(dt,0.f,.1f);
+                                        const float dx=active?cordial::GameplayPad::look(data.rightStick.x)*scale:0;
+                                        const float dy=active?cordial::GameplayPad::look(data.rightStick.y)*scale:0;
+                                        const bool turn=dx!=0 || dy!=0;
+                                        if(turn || looking){
+                                            if(!activity->pointer_input(input_exports,pointer.x,pointer.y,dx,dy,turn,-1,-1,
+                                                                        turn==looking?-1:int(turn)))return 1;
+                                            looking=turn;
+                                        }
+                                    }else if(!gameplay.keys(0,128,128,send_pad_key))return 1;
+                                }else{'''
+    assert s.count(old)==1,"gameplay input block changed"
+    s=s.replace(old,new,1)
+    oldptr='''                            auto change=pointer.update(result>=0&&data.connected,data.buttons,data.leftStick.x,data.leftStick.y,dt);
+                            if(!pointer_sent||change.moved||change.click_changed||change.back_changed){
+                                if(!activity->pointer_input(input_exports,change.x,change.y,change.dx,change.dy,!pointer_sent||change.moved,change.click_changed?int(change.click):-1,change.back_changed?int(change.back):-1)){cordial::diagnostic_report(out,"FAIL input dispatch: %s\\\\n",activity->error());return 1;}
+                                pointer_sent=true;control_pointer_known=true;control_pointer_x=change.x;control_pointer_y=change.y;++input_events;
+                                cordial::diagnostic_report(out,"INPUT %s x=%.1f y=%.1f click=%d back=%d\\\\n",scripted_click?"synthetic-test":"scePad",change.x,change.y,change.click_changed?int(change.click):-1,change.back_changed?int(change.back):-1);
+                            }'''
+    newptr='''                            const bool native_gameplay=direct_pad&&native_gamepad_ready&&experience_started>0&&!cursor_mode;
+                            if(!native_gameplay && (!native_gamepad_ready || cursor_mode)){
+                                auto change=pointer.update(result>=0&&data.connected,data.buttons,data.leftStick.x,data.leftStick.y,dt);
+                                if(!pointer_sent||change.moved||change.click_changed||change.back_changed){
+                                    if(!activity->pointer_input(input_exports,change.x,change.y,change.dx,change.dy,!pointer_sent||change.moved,change.click_changed?int(change.click):-1,change.back_changed?int(change.back):-1)){cordial::diagnostic_report(out,"FAIL input dispatch: %s\\\\n",activity->error());return 1;}
+                                    pointer_sent=true;control_pointer_known=true;control_pointer_x=change.x;control_pointer_y=change.y;++input_events;
+                                    cordial::diagnostic_report(out,"INPUT %s x=%.1f y=%.1f click=%d back=%d\\\\n",scripted_click?"synthetic-test":"scePad",change.x,change.y,change.click_changed?int(change.click):-1,change.back_changed?int(change.back):-1);
+                                }
+                            }'''
+    assert s.count(oldptr)==1,"pointer dispatch block changed"
+    s=s.replace(oldptr,newptr,1)
+    p.write_text(s,encoding="utf-8",newline="")
+    check=p.read_text(encoding="utf-8")
+    for marker in ["struct NativeGamepadBridge","NativeInputInterface_nativeGamepadConnectEventWithGamepadType",
+                   "SOURCE_GAMEPAD_JOYSTICK","native_gamepad.update(data)","NATIVE_GAMEPAD bridge connected",
+                   "const bool native_gameplay=direct_pad"]:
+        assert marker in check, "post-patch check failed: "+marker
+    print("PASS: native PS4 gamepad bridge inserted; six JNI exports, PlayStation type 1, buttons, sticks, triggers, hotplug and release paths.")
     return 0
-
 if __name__=="__main__":
     raise SystemExit(main())
