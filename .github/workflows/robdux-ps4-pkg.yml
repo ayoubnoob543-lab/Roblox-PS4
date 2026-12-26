@@ -3,11 +3,9 @@ name: Build Robdux PS4 controls PKG
 on:
   workflow_dispatch:
   pull_request:
-    branches:
-      - main
+    branches: [main]
   push:
-    branches:
-      - build/robdux-ps4-pkg
+    branches: [build/robdux-ps4-pkg]
     paths:
       - ".github/workflows/robdux-ps4-pkg.yml"
       - "tools/RobduxPS4_controles.py"
@@ -45,16 +43,45 @@ jobs:
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
 
-      - name: Install OpenOrbis SDK and PS4 zlib via PacBrew
+      - name: Install OpenOrbis SDK and PS4 libraries
+        shell: bash
         run: |
           set -euxo pipefail
           printf '\n[pacbrew]\nSigLevel = Optional TrustAll\nServer = https://pacman.mydedibox.fr/pacbrew/packages/\n' | sudo tee -a /etc/pacman.conf
           sudo pacman -Sy --noconfirm
           sudo pacman -S --noconfirm ps4-openorbis ps4-openorbis-portlibs
-          test -f /opt/openorbis/OpenOrbis/PS4Toolchain/lib/libc.a
-          test -x /opt/pacbrew/ps4/openorbis/bin/linux/PkgTool.Core
-          echo "OO_PS4_TOOLCHAIN=/opt/openorbis/OpenOrbis/PS4Toolchain" >> "$GITHUB_ENV"
-          echo "PS4_ZLIB=/opt/pacbrew/ps4/openorbis/usr" >> "$GITHUB_ENV"
+
+          echo "Installed OpenOrbis files:"
+          pacman -Ql ps4-openorbis | grep -E 'PS4Toolchain/lib/libc\.a|PkgTool\.Core' || true
+          echo "Installed PS4 zlib files:"
+          pacman -Ql ps4-openorbis-portlibs | grep -E '/(include/zlib\.h|lib/libz\.a)$' || true
+
+          LIBC_FILE="$(find /opt -type f -path '*/PS4Toolchain/lib/libc.a' -print -quit)"
+          test -n "$LIBC_FILE"
+          OO_SDK="${LIBC_FILE%/lib/libc.a}"
+          PKGTOOL="$(find /opt -type f -name PkgTool.Core -print -quit)"
+          test -n "$PKGTOOL"
+          test -x "$PKGTOOL"
+
+          ZLIB_LIB=""
+          while IFS= read -r candidate; do
+            candidate_root="$(dirname "$(dirname "$candidate")")"
+            if test -f "$candidate_root/include/zlib.h"; then
+              ZLIB_LIB="$candidate"
+              ZLIB_ROOT="$candidate_root"
+              break
+            fi
+          done < <(find /opt -type f -name libz.a -print)
+          test -n "$ZLIB_LIB"
+          test -f "$ZLIB_ROOT/include/zlib.h"
+
+          echo "OpenOrbis SDK: $OO_SDK"
+          echo "PkgTool: $PKGTOOL"
+          echo "PS4 zlib: $ZLIB_ROOT"
+          sha256sum "$LIBC_FILE"
+          echo "OO_PS4_TOOLCHAIN=$OO_SDK" >> "$GITHUB_ENV"
+          echo "PKGTOOL=$PKGTOOL" >> "$GITHUB_ENV"
+          echo "PS4_ZLIB=$ZLIB_ROOT" >> "$GITHUB_ENV"
 
       - name: Checkout Robdux source
         run: |
@@ -70,6 +97,24 @@ jobs:
           git -C "$ROBDUX_ROOT" diff --check
           git -C "$ROBDUX_ROOT" diff -- ports/orbis/runtime/pad_pointer.h ports/orbis/linker/client_probe.cpp
 
+      - name: Add separate Title ID option to packager
+        run: |
+          python3 - "$RUNNER_TEMP/RobduxPs4/ports/orbis/package-client.py" <<'PY'
+          from pathlib import Path
+          import sys
+          p = Path(sys.argv[1])
+          s = p.read_text()
+          old = "    p.add_argument('--version', help='SFO version as NN.NN; defaults to the stable package version')"
+          new = old + "\n    p.add_argument('--title-id', help='Override the SFO Title ID for a separately installable app')\n    p.add_argument('--content-id', help='Override the package Content ID; must match the Title ID')"
+          assert old in s and '--title-id' not in s
+          s = s.replace(old, new, 1)
+          old = "    title = 'RBDX00002' if a.weekend else TITLE\n    content = 'IV0000-RBDX00002_00-ROBDUXWEEKEND002' if a.weekend else CONTENT"
+          new = "    title = a.title_id or ('RBDX00002' if a.weekend else TITLE)\n    content = a.content_id or ('IV0000-RBDX00002_00-ROBDUXWEEKEND002' if a.weekend else CONTENT)\n    if len(title) != 9 or not title.isalnum():\n        p.error('--title-id must be exactly 9 alphanumeric characters')\n    if title not in content:\n        p.error('--content-id must contain the selected Title ID')"
+          assert old in s
+          p.write_text(s.replace(old, new, 1))
+          PY
+          python3 "$RUNNER_TEMP/RobduxPs4/ports/orbis/package-client.py" --help | grep -E -- '--title-id|--content-id'
+
       - name: Configure Orbis runtime
         run: |
           cmake -S "$RUNNER_TEMP/RobduxPs4/ports/orbis" -B "$RUNNER_TEMP/RobduxPs4/build/orbis-loader-opt" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_TOOLCHAIN_FILE="$RUNNER_TEMP/RobduxPs4/ports/orbis/openorbis.cmake" -DOO_PS4_TOOLCHAIN="$OO_PS4_TOOLCHAIN" -DCORDIAL_LINKER_AUDIT=ON -DCORDIAL_ANDROID_SYSROOT="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot" -DZLIB_INCLUDE_DIR="$PS4_ZLIB/include" -DZLIB_LIBRARY="$PS4_ZLIB/lib/libz.a"
@@ -81,15 +126,23 @@ jobs:
           test -s "$RUNNER_TEMP/RobduxPs4/build/orbis-loader-opt/linker/client_probe.elf"
           readelf -h "$RUNNER_TEMP/RobduxPs4/build/orbis-loader-opt/linker/client_probe.elf"
 
-      - name: Package separate runtime-only candidate
+      - name: Package separate runtime-only app (Title ID RBDX00002)
         run: |
-          python3 "$RUNNER_TEMP/RobduxPs4/ports/orbis/package-client.py" --build-dir "$RUNNER_TEMP/RobduxPs4/build/orbis-loader-opt" --sdk "$OO_PS4_TOOLCHAIN" --pkgtool /opt/pacbrew/ps4/openorbis/bin/linux/PkgTool.Core --runtime-only --version 00.02 --output "$RUNNER_TEMP/RobduxPs4/build/robdux-controls-candidate-00.02"
+          python3 "$RUNNER_TEMP/RobduxPs4/ports/orbis/package-client.py" --build-dir "$RUNNER_TEMP/RobduxPs4/build/orbis-loader-opt" --sdk "$OO_PS4_TOOLCHAIN" --pkgtool "$PKGTOOL" --runtime-only --version 00.02 --title-id RBDX00002 --content-id IV0000-RBDX00002_00-ROBDUXWEEKEND002 --output "$RUNNER_TEMP/RobduxPs4/build/robdux-controls-candidate-00.02"
           python3 "$RUNNER_TEMP/RobduxPs4/ports/orbis/verify-package.py" "$RUNNER_TEMP/RobduxPs4/build/robdux-controls-candidate-00.02/manifest.json"
+          python3 - "$RUNNER_TEMP/RobduxPs4/build/robdux-controls-candidate-00.02/manifest.json" <<'PY'
+          import json, sys
+          m=json.load(open(sys.argv[1]))
+          assert m["title_id"] == "RBDX00002", m.get("title_id")
+          assert m["content_id"].startswith("IV0000-RBDX00002_"), m.get("content_id")
+          assert m["local_proprietary_inputs"] is False
+          print("Verified separate Title ID:", m["title_id"])
+          PY
 
       - name: Upload PKG and build evidence
         uses: actions/upload-artifact@v4
         with:
-          name: RobduxPS4-controls-runtime-PKG
+          name: RobduxPS4-controls-runtime-RBDX00002
           path: |
             ${{ runner.temp }}/RobduxPs4/build/robdux-controls-candidate-00.02/Robdux-PS4-Runtime-2.pkg
             ${{ runner.temp }}/RobduxPs4/build/robdux-controls-candidate-00.02/Robdux-PS4-Runtime-2.pkg.sha256
