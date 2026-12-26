@@ -10,7 +10,7 @@ def main():
     s = p.read_text(encoding="utf-8")
     if "struct NativeGamepadBridge" in s:
         print("Native gamepad bridge already present; verifying anchors.")
-        if "NATIVE_GAMEPAD bridge connected" in s and "native_gamepad.update(data)" in s:
+        if "NATIVE_GAMEPAD bridge connected" in s and "native_gamepad.update(data,out)" in s:
             return 0
         raise SystemExit("Partial native bridge detected; refusing to patch.")
     for inc in ("#include <algorithm>", "#include <cmath>", "#include <cstdint>"):
@@ -237,7 +237,7 @@ struct NativeGamepadBridge {
     p.write_text(s,encoding="utf-8",newline="")
     check=p.read_text(encoding="utf-8")
     for marker in ["struct NativeGamepadBridge","NativeInputInterface_nativeGamepadConnectEventWithGamepadType",
-                   "SOURCE_GAMEPAD_JOYSTICK","native_gamepad.update(data)","NATIVE_GAMEPAD bridge connected",
+                   "SOURCE_GAMEPAD_JOYSTICK","native_gamepad.update(data,out)","NATIVE_GAMEPAD bridge connected",
                    "const bool native_gameplay=direct_pad"]:
         assert marker in check, "post-patch check failed: "+marker
     print("PASS: native PS4 gamepad bridge inserted; six JNI exports, PlayStation type 1, buttons, sticks, triggers, hotplug and release paths.")
