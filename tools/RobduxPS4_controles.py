@@ -38,12 +38,6 @@ struct NativeGamepadBridge {
         cordial::diagnostic_report(out,"NATIVE_GAMEPAD JNI exception at %s; native input disabled\\n",stage);
         return false;
     }
-    template<class Fn,class... Args>
-    bool call(Fn fn,const char* stage,Args... args){
-        if(!fn||!env||!klass)return false;
-        fn(env,klass,args...);
-        return clear_exception(stage,jni_report);
-    }
     bool connect(JNIEnv* e,void* guest,FILE* out){
         if(connected)return true;
         env=e;
@@ -123,7 +117,7 @@ struct NativeGamepadBridge {
           {0x4000,96},{0x2000,97},{0x8000,99},{0x1000,100},
           {0x0400,102},{0x0800,103},{0x0100,104},{0x0200,105},
           {0x0002,106},{0x0004,107},{0x0008,108},
-          {0x0001,109},{0x0010,19},{0x0040,20},{0x0080,21},{0x0020,22},
+{0x0010,19},{0x0040,20},{0x0080,21},{0x0020,22},
           {0x100000,188}
         };
         uint32_t now=d.buttons;
