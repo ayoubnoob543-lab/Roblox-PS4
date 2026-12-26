@@ -51,14 +51,21 @@ jobs:
           sudo pacman -Sy --noconfirm
           sudo pacman -S --noconfirm ps4-openorbis ps4-openorbis-portlibs
 
-          echo "Installed OpenOrbis files:"
-          pacman -Ql ps4-openorbis | grep -E 'PS4Toolchain/lib/libc\.a|PkgTool\.Core' || true
-          echo "Installed PS4 zlib files:"
-          pacman -Ql ps4-openorbis-portlibs | grep -E '/(include/zlib\.h|lib/libz\.a)$' || true
+          # Use the exact legacy SDK audited by this Robdux source revision.
+          # The current PacBrew package layout is not the PS4Toolchain tree expected here.
+          OO_ARCHIVE="$RUNNER_TEMP/openorbis-v0.5.4.tar.gz"
+          OO_EXTRACT="$RUNNER_TEMP/openorbis-v0.5.4"
+          mkdir -p "$OO_EXTRACT"
+          curl -fL https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.4/toolchain-llvm-18.tar.gz -o "$OO_ARCHIVE"
+          echo "3c7cd5bb593ca74fa1c13fd59f3938dc0fc07985167f7275063019e63abe4526  $OO_ARCHIVE" | sha256sum -c -
+          tar -xzf "$OO_ARCHIVE" -C "$OO_EXTRACT"
 
-          LIBC_FILE="$(find /opt -type f -path '*/PS4Toolchain/lib/libc.a' -print -quit)"
-          test -n "$LIBC_FILE"
+          LIBC_FILE="$(find "$OO_EXTRACT" -type f -path '*/PS4Toolchain/lib/libc.a' -print -quit)"
+          test -n "$LIBC_FILE" || { echo "OpenOrbis v0.5.4 PS4Toolchain/lib/libc.a not found"; find "$OO_EXTRACT" -maxdepth 5 -type f | head -80; exit 1; }
           OO_SDK="${LIBC_FILE%/lib/libc.a}"
+          LIBC_SHA="$(sha256sum "$LIBC_FILE" | cut -d' ' -f1)"
+          test "$LIBC_SHA" = "dd3f25830490bc0aab6a87a1bce890a502e2ec874ac8c3169e37210c4e49aef7" || { echo "Wrong audited libc.a: $LIBC_SHA"; exit 1; }
+
           PKGTOOL="$(find /opt -type f -name PkgTool.Core -print -quit)"
           test -n "$PKGTOOL"
           test -x "$PKGTOOL"
@@ -108,8 +115,8 @@ jobs:
           new = old + "\n    p.add_argument('--title-id', help='Override the SFO Title ID for a separately installable app')\n    p.add_argument('--content-id', help='Override the package Content ID; must match the Title ID')"
           assert old in s and '--title-id' not in s
           s = s.replace(old, new, 1)
-          old = "    title = 'RBLX00005' if a.weekend else TITLE\n    content = 'IV0000-RBLX00005_00-ROBDUXCTRL00005' if a.weekend else CONTENT"
-          new = "    title = a.title_id or ('RBLX00005' if a.weekend else TITLE)\n    content = a.content_id or ('IV0000-RBLX00005_00-ROBDUXCTRL00005' if a.weekend else CONTENT)\n    if len(title) != 9 or not title.isalnum():\n        p.error('--title-id must be exactly 9 alphanumeric characters')\n    if title not in content:\n        p.error('--content-id must contain the selected Title ID')"
+          old = "    title = 'RBDX00002' if a.weekend else TITLE\n    content = 'IV0000-RBDX00002_00-ROBDUXWEEKEND002' if a.weekend else CONTENT"
+          new = "    title = a.title_id or ('RBDX00002' if a.weekend else TITLE)\n    content = a.content_id or ('IV0000-RBDX00002_00-ROBDUXWEEKEND002' if a.weekend else CONTENT)\n    if len(title) != 9 or not title.isalnum():\n        p.error('--title-id must be exactly 9 alphanumeric characters')\n    if title not in content:\n        p.error('--content-id must contain the selected Title ID')"
           assert old in s
           p.write_text(s.replace(old, new, 1))
           PY
