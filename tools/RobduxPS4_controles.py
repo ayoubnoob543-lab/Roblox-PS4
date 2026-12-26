@@ -61,8 +61,10 @@ struct PadPointer {
         seconds=std::clamp(seconds,0.f,.1f);
         if(connected){
             float dx=axis(sx),dy=axis(sy);
-            if(buttons&0x20u)dx=1;if(buttons&0x80u)dx=-1;
-            if(buttons&0x40u)dy=1;if(buttons&0x10u)dy=-1;
+            if(buttons&0x20u) { dx=1; }
+            if(buttons&0x80u) { dx=-1; }
+            if(buttons&0x40u) { dy=1; }
+            if(buttons&0x10u) { dy=-1; }
             x=std::clamp(x+dx*500*seconds,0.f,1279.f);
             y=std::clamp(y+dy*500*seconds,0.f,719.f);
         }
