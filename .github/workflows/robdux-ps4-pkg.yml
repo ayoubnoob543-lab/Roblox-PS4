@@ -9,6 +9,7 @@ on:
     paths:
       - ".github/workflows/robdux-ps4-pkg.yml"
       - "tools/RobduxPS4_controles.py"
+      - "tools/RobduxPS4_actualizar_instalacion.py"
 
 permissions:
   contents: write
@@ -366,6 +367,7 @@ jobs:
         uses: actions/github-script@v7
         env:
           DEPLOY_ZIP: ${{ runner.temp }}/RobduxPs4/build/robdux-controls-candidate-00.02/RobduxPS4-inplace-runtime-RBDX00002.zip
+          UPDATER_SCRIPT: tools/RobduxPS4_actualizar_instalacion.py
         with:
           script: |
             const fs = require('fs');
@@ -395,7 +397,16 @@ jobs:
               data,
               headers: { 'content-type': 'application/zip', 'content-length': data.length }
             });
-            core.info('Published ' + tag + ' for automatic Python download');
+            const py = fs.readFileSync(process.env.UPDATER_SCRIPT);
+            await github.rest.repos.uploadReleaseAsset({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              release_id: release.id,
+              name: 'RobduxPS4_actualizar_instalacion.py',
+              data: py,
+              headers: { 'content-type': 'text/x-python', 'content-length': py.length }
+            });
+            core.info('Published ' + tag + ' with the Python FTP updater');
       - name: Upload PKG and build evidence
         uses: actions/upload-artifact@v4
         with:
