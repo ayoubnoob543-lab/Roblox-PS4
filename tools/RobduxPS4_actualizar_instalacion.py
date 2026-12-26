@@ -16,7 +16,7 @@ import urllib.request
 import zipfile
 from datetime import datetime
 
-RELEASE_ZIP = "https://github.com/ayoubnoob543-lab/Roblox-PS4/releases/download/robdux-inplace-rbdx00002-30/RobduxPS4-inplace-runtime-RBDX00002.zip"
+RELEASE_ZIP = "https://github.com/ayoubnoob543-lab/Roblox-PS4/releases/download/robdux-inplace-rbdx00002-31/RobduxPS4-inplace-runtime-RBDX00002.zip"
 TARGET_ID = "RBDX00002"
 APP_DIR = "/user/app/RBDX00002"
 REMOTE_BACKUP_ROOT = "/data/robdux/backups"
@@ -90,7 +90,7 @@ def main():
     extract = work / "payload"
     extract.mkdir()
 
-    print("[1/6] Descargando payload público #30...")
+    print("[1/6] Descargando payload público #31...")
     req = urllib.request.Request(RELEASE_ZIP, headers={"User-Agent": "RobduxPS4-Updater/1.1"})
     with urllib.request.urlopen(req, timeout=90) as response, zip_path.open("wb") as out:
         shutil.copyfileobj(response, out)
