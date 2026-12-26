@@ -30,6 +30,7 @@ struct NativeGamepadBridge {
     void* key_fn=nullptr;
     void* motion_fn=nullptr;
     bool connected=false;
+    bool attempted=false;
     uint32_t previous=0;
     float lx=999.f,ly=999.f,rx=999.f,ry=999.f,lt=-1.f,rt=-1.f;
     static constexpr jint ID=0;
@@ -43,6 +44,7 @@ struct NativeGamepadBridge {
     }
     bool connect(JNIEnv* e,void* guest,FILE* out){
         if(connected)return true;
+        attempted=true;
         env=e;
         const char* names[]={
           "Java_com_roblox_engine_jni_NativeInputInterface_nativeGamepadConnectEventWithGamepadType",
@@ -87,7 +89,7 @@ struct NativeGamepadBridge {
         return true;
     }
     void disconnect(FILE* out){
-        if(!connected)return;
+        if(!connected){attempted=false;return;}
         using Button=void(*)(JNIEnv*,jclass,jint,jint,jint);
         const jint keys[]={96,97,99,100,102,103,104,105,106,107,108,109,19,20,21,22,188};
         for(jint key:keys){
@@ -97,7 +99,7 @@ struct NativeGamepadBridge {
         using Disconnect=void(*)(JNIEnv*,jclass,jint);
         reinterpret_cast<Disconnect>(disconnect_fn)(env,klass,ID);
         clear_exception("disconnect",out);
-        connected=false;previous=0;lx=ly=rx=ry=999.f;lt=rt=-1.f;
+        connected=false;attempted=false;previous=0;lx=ly=rx=ry=999.f;lt=rt=-1.f;
         cordial::diagnostic_report(out,"NATIVE_GAMEPAD disconnected id=%d\n",ID);
     }
     bool send_button(jint key,bool down,FILE* out){
@@ -168,7 +170,7 @@ struct NativeGamepadBridge {
     assert s.count(status_anchor)==1
     s=s.replace(status_anchor,status_anchor+'''
                                 if(direct_pad){
-                                    if(result>=0&&data.connected&&!native_gamepad.connected)
+                                    if(result>=0&&data.connected&&!native_gamepad.connected&&!native_gamepad.attempted)
                                         native_gamepad_ready=native_gamepad.connect(vm->GetJNIEnv(),guest,out);
                                     else if((result<0||!data.connected)&&native_gamepad.connected)
                                         native_gamepad.disconnect(out);
