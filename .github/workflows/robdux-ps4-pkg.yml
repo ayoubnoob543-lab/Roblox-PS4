@@ -34,14 +34,14 @@ jobs:
 
       - name: Install Android NDK headers
         run: |
-          mkdir -p "$HOME/android-sdk/cmdline-tools"
+          mkdir -p "$HOME/android-sdk/cmdline-tools/latest" "$RUNNER_TEMP/cmdtools"
           curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o "$RUNNER_TEMP/cmdline-tools.zip"
-          mkdir -p "$HOME/android-sdk/cmdline-tools/latest"
-          unzip -q "$RUNNER_TEMP/cmdline-tools.zip" -d "$HOME/android-sdk/cmdline-tools/latest"
+          unzip -q "$RUNNER_TEMP/cmdline-tools.zip" -d "$RUNNER_TEMP/cmdtools"
+          cp -a "$RUNNER_TEMP/cmdtools/cmdline-tools/." "$HOME/android-sdk/cmdline-tools/latest/"
           export ANDROID_HOME="$HOME/android-sdk"
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/cmdline-tools/bin:$PATH"
-          yes | sdkmanager --licenses >/dev/null
-          sdkmanager "ndk;27.2.12479018"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          sdkmanager --sdk_root="$ANDROID_HOME" --licenses </dev/null
+          sdkmanager --sdk_root="$ANDROID_HOME" "ndk;27.2.12479018"
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
 
