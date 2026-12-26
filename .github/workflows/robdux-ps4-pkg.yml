@@ -254,6 +254,38 @@ jobs:
           print("Verified separate Title ID:", m["title_id"])
           PY
 
+      - name: Independent artifact integrity gate
+        run: |
+          python3 - "$RUNNER_TEMP/RobduxPs4/build/robdux-controls-candidate-00.02/manifest.json" <<'PY'
+          import hashlib, json, pathlib, sys
+          manifest_path = pathlib.Path(sys.argv[1])
+          m = json.loads(manifest_path.read_text())
+          pkg = pathlib.Path(m["package"])
+          assert pkg.is_file(), "PKG missing"
+          digest = hashlib.sha256(pkg.read_bytes()).hexdigest()
+          assert digest == m["sha256"], "PKG SHA256 differs from manifest"
+          assert pkg.stat().st_size == m["bytes"], "PKG size differs from manifest"
+          assert pkg.stat().st_size >= 10 * 1024 * 1024, "Suspiciously small PKG; refusing upload"
+          assert pkg.read_bytes()[:4] == b"\\x7fCNT", "Unexpected PKG container header"
+          sidecar = pathlib.Path(str(pkg) + ".sha256").read_text().split()
+          assert sidecar[0] == digest and sidecar[-1] == pkg.name, "SHA256 sidecar mismatch"
+          assert m["title_id"] == "RBLX00005", m.get("title_id")
+          assert m["content_id"].startswith("IV0000-RBLX00005_"), m.get("content_id")
+          assert m["local_proprietary_inputs"] is False, "Unexpected proprietary client input"
+          assert m["bundled_session"] is False, "Session data must not be packaged"
+          required = {"eboot.bin", "sce_sys/param.sfo", "sce_sys/icon0.png",
+                      "client-pad", "client-disk-shader-cache",
+                      "client-session-shader-cache", "client-texture-cache-128"}
+          missing = required - set(m["files"])
+          assert not missing, "Missing staged payload files: " + repr(sorted(missing))
+          forbidden = [p for p in m["files"] if p.lower().endswith((".apk", ".so")) and p != "eboot.bin"]
+          assert not forbidden, "Unexpected client or shared-library payloads: " + repr(forbidden)
+          print(json.dumps({"integrity_gate":"PASS","title_id":m["title_id"],
+                            "bytes":pkg.stat().st_size,"sha256":digest,
+                            "payload_files":len(m["files"]),
+                            "physical_boot_verified":m.get("physical_boot_verified")}, indent=2))
+          PY
+
       - name: Upload PKG and build evidence
         uses: actions/upload-artifact@v4
         with:
