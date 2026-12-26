@@ -125,7 +125,7 @@ jobs:
           cpp = source.read_text()
           anchor = "int cordial_quad_cmp_le(__float128 a,__float128 b){return compare(a,b,1);}"
           assert cpp.count(anchor) == 1, "Comparison adapter anchor changed"
-          extra = anchor + "\\nint cordial_quad_cmp_eq(__float128 a,__float128 b){return compare(a,b,1);}" + "\\nint cordial_quad_cmp_ne(__float128 a,__float128 b){return compare(a,b,1);}"
+          extra = anchor + chr(10) + "int cordial_quad_cmp_eq(__float128 a,__float128 b){return compare(a,b,1);}" + chr(10) + "int cordial_quad_cmp_ne(__float128 a,__float128 b){return compare(a,b,1);}"
           cpp = cpp.replace(anchor, extra, 1)
           mapping.write_text(m)
           source.write_text(cpp)
