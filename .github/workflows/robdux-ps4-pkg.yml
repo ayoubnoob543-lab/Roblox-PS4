@@ -259,8 +259,8 @@ jobs:
         with:
           name: RobduxPS4-controls-runtime-RBLX00005
           path: |
-            ${{ runner.temp }}/RobduxPs4/build/robdux-controls-candidate-00.02/Robdux-PS4-Runtime-2.pkg
-            ${{ runner.temp }}/RobduxPs4/build/robdux-controls-candidate-00.02/Robdux-PS4-Runtime-2.pkg.sha256
+            ${{ runner.temp }}/RobduxPs4/build/robdux-controls-candidate-00.02/Robdux-PS4-Runtime-0.02.pkg
+            ${{ runner.temp }}/RobduxPs4/build/robdux-controls-candidate-00.02/Robdux-PS4-Runtime-0.02.pkg.sha256
             ${{ runner.temp }}/RobduxPs4/build/robdux-controls-candidate-00.02/manifest.json
             ${{ runner.temp }}/RobduxPs4/build/robdux-controls-candidate-00.02/imports.txt
           if-no-files-found: error
