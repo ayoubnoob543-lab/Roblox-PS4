@@ -214,6 +214,9 @@ struct NativeGamepadBridge {
                                 }else{'''
     assert s.count(old)==1,"gameplay input block changed"
     s=s.replace(old,new,1)
+    r3_anchor='''                                if(r3 && !prev_r3){'''
+    assert s.count(r3_anchor)==1,"R3 cursor override anchor changed"
+    s=s.replace(r3_anchor,'''                                if(!native_gamepad_ready && r3 && !prev_r3){''',1)
     oldptr='''                            auto change=pointer.update(result>=0&&data.connected,data.buttons,data.leftStick.x,data.leftStick.y,dt);
                             if(!pointer_sent||change.moved||change.click_changed||change.back_changed){
                                 if(!activity->pointer_input(input_exports,change.x,change.y,change.dx,change.dy,!pointer_sent||change.moved,change.click_changed?int(change.click):-1,change.back_changed?int(change.back):-1)){cordial::diagnostic_report(out,"FAIL input dispatch: %s\\n",activity->error());return 1;}
