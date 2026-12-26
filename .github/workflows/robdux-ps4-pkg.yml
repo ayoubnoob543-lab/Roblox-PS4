@@ -110,37 +110,52 @@ jobs:
           python3 - "$RUNNER_TEMP/RobduxPs4/ports/orbis/linker/client_probe.cpp" <<'PY'
           from pathlib import Path
           import sys
+
           p = Path(sys.argv[1])
+          nl = chr(10)
           s = p.read_text()
+
+          # Insert real include lines (not the literal characters backslash+n).
           anchor = '#include "../runtime/app_start_trace.h"'
-          additions = '#include "../runtime/menu_profile.h"\\n#include <orbis/Sysmodule.h>\\n'
           assert s.count(anchor) == 1, "client_probe include anchor changed"
-          for line in additions.splitlines():
-              if line not in s:
-                  s = s.replace(anchor, additions + anchor, 1)
-                  break
-          gl_start = '    cordial_gl_startup_progress(boot_progress,marker_exists("/app0/client-session-shader-cache"));'
-          source_text = p.read_text()
-          # Native GL is optional in this build. Guard cache calls unless CMake
-          # actually builds and links cordial_gl (CORDIAL_NATIVE_GL).
+          required = ['#include "../runtime/menu_profile.h"', '#include <orbis/Sysmodule.h>']
+          for header in required:
+              if header not in s:
+                  s = s.replace(anchor, header + nl + anchor, 1)
+          assert all(header in s for header in required)
+          assert r'\\n#include' not in s, "Literal escaped newline remains in includes"
+
+          # The optional native GL cache functions are not linked by this target.
           gl_start = '    cordial_gl_startup_progress(boot_progress,marker_exists("/app0/client-session-shader-cache"));'
           gl_end = '    std::fprintf(out,"SHADER_DISK_CACHE requested=%d ready=%d\\n",disk_shader_cache,disk_shader_ready);'
-          assert source_text.count(gl_start) == 1 and source_text.count(gl_end) == 1, "GL startup cache call block changed"
-          source_text = source_text.replace(gl_start, '#ifdef CORDIAL_NATIVE_GL\\n' + gl_start, 1)
-          source_text = source_text.replace(gl_end, gl_end + '\\n#else\\n    const bool disk_shader_ready=false;\\n    std::fprintf(out,"SHADER_DISK_CACHE requested=%d ready=%d native_gl=0\\n",disk_shader_cache,disk_shader_ready);\\n#endif', 1)
-          p.write_text(source_text)
+          if gl_start in s:
+              assert s.count(gl_start) == 1 and s.count(gl_end) == 1, "GL cache block changed"
+              s = s.replace(gl_start, '#ifdef CORDIAL_NATIVE_GL' + nl + gl_start, 1)
+              s = s.replace(gl_end, gl_end + nl + '#else' + nl +
+                            '    const bool disk_shader_ready=false;' + nl +
+                            '    std::fprintf(out,"SHADER_DISK_CACHE requested=%d ready=%d native_gl=0\\n",disk_shader_cache,disk_shader_ready);' + nl +
+                            '#endif', 1)
+
+          # OpenOrbis declares OrbisSysModule in this SDK header. Keep the
+          # fallback typed with that declared enum; never forward-declare it.
           sysmodule = '#include <orbis/Sysmodule.h>'
-          fallback = '''\n#ifndef ORBIS_SYSMODULE_RANDOM\n#define ORBIS_SYSMODULE_RANDOM ((enum OrbisSysModule)0x00BA)\n#endif'''
-          assert sysmodule in s, "Sysmodule header missing"
-          if "define ORBIS_SYSMODULE_RANDOM" not in s:
+          fallback = (nl + '#ifndef ORBIS_SYSMODULE_RANDOM' + nl +
+                      '#define ORBIS_SYSMODULE_RANDOM ((OrbisSysModule)0x00BA)' + nl +
+                      '#endif')
+          if 'define ORBIS_SYSMODULE_RANDOM' not in s:
               s = s.replace(sysmodule, sysmodule + fallback, 1)
+
           p.write_text(s)
-          assert '#include "../runtime/menu_profile.h"' in s
-          assert 'ORBIS_SYSMODULE_RANDOM' in s and '0x00BA' in s, "Random module fallback missing"
-          print("Added declarations and verified Orbis Random module ID 0x00BA")
+          check = p.read_text()
+          assert '#include "../runtime/menu_profile.h"' in check
+          assert '#include <orbis/Sysmodule.h>' in check
+          assert 'cordial_gl_startup_progress' not in check or '#ifdef CORDIAL_NATIVE_GL' in check
+          assert 'ORBIS_SYSMODULE_RANDOM' in check and '0x00BA' in check
+          assert r'\\n#include' not in check
+          print("Verified real Orbis includes, guarded optional GL cache, and typed Random module fallback")
           PY
           git -C "$RUNNER_TEMP/RobduxPs4" diff --check
-
+          grep -nE '^#include.*(menu_profile|Sysmodule)|ORBIS_SYSMODULE_RANDOM|CORDIAL_NATIVE_GL' "$RUNNER_TEMP/RobduxPs4/ports/orbis/linker/client_probe.cpp"
       - name: Fix duplicate binary128 comparison aliases
         run: |
           python3 - "$RUNNER_TEMP/RobduxPs4/ports/orbis/third_party/bionic/powl/rename-symbols.txt" "$RUNNER_TEMP/RobduxPs4/ports/orbis/runtime/binary128_power.cpp" <<'PY'
