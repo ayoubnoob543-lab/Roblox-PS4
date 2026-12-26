@@ -20,6 +20,7 @@ import zipfile
 
 OWNER_REPO = "ayoubnoob543-lab/Roblox-PS4"
 TAG_PREFIX = "robdux-inplace-rbdx00002-"
+MIN_NATIVE_RUN = 36  # Reject legacy #33 and interim builds before the native bridge.
 ASSET_NAME = "RobduxPS4-inplace-runtime-RBDX00002.zip"
 TITLE_ID = "RBDX00002"
 APP_DIR = "/user/app/RBDX00002"
@@ -47,8 +48,12 @@ def request(url, timeout=120):
 def newest_release():
     url = f"https://api.github.com/repos/{OWNER_REPO}/releases?per_page=100"
     releases = json.loads(request(url, 45).decode("utf-8"))
-    candidates = [r for r in releases if str(r.get("tag_name", "")).startswith(TAG_PREFIX)
-                  and not r.get("draft", False)]
+    candidates = []
+    for r in releases:
+        tag = str(r.get("tag_name", ""))
+        suffix = tag[len(TAG_PREFIX):] if tag.startswith(TAG_PREFIX) else ""
+        if suffix.isdigit() and int(suffix) >= MIN_NATIVE_RUN and not r.get("draft", False):
+            candidates.append(r)
     if not candidates:
         raise RuntimeError("No hay ningún release del nuevo runtime nativo. Espera a que termine el Action.")
     candidates.sort(key=lambda r: r.get("published_at") or r.get("created_at") or "", reverse=True)
