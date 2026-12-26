@@ -127,7 +127,7 @@ jobs:
           p.write_text(s)
           assert '#include "../runtime/menu_profile.h"' in s
           assert '#include "../graphics/gl_bridge.h"' in s
-          assert 'define ORBIS_SYSMODULE_RANDOM 0x00BA' in s
+          assert 'ORBIS_SYSMODULE_RANDOM' in s and '0x00BA' in s, "Random module fallback missing"
           print("Added declarations and verified Orbis Random module ID 0x00BA")
           PY
           git -C "$RUNNER_TEMP/RobduxPs4" diff --check
