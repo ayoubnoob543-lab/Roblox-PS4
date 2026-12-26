@@ -286,6 +286,67 @@ jobs:
                             "physical_boot_verified":m.get("physical_boot_verified")}, indent=2))
           PY
 
+      - name: Prepare in-place runtime payload for existing RBDX00002 app
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/RobduxPs4/build/robdux-controls-candidate-00.02"
+          STAGE="$ROOT/stage"
+          DEPLOY="$ROOT/inplace-deploy"
+          mkdir -p "$DEPLOY"
+          for name in eboot.bin client-pad client-disk-shader-cache client-session-shader-cache client-texture-cache-128; do
+            test -s "$STAGE/$name" || { echo "Missing deployment input: $name"; exit 1; }
+            cp "$STAGE/$name" "$DEPLOY/$name"
+          done
+          # The direct gameplay mapping is compiled into eboot.bin but is opt-in
+          # at runtime. Enable it without importing the weekend menu or its PRX files.
+          printf '1\\n' > "$DEPLOY/client-direct-pad"
+          python3 - "$DEPLOY" "$ROOT/manifest.json" <<'PY'
+          import hashlib, json, pathlib, sys
+          deploy=pathlib.Path(sys.argv[1])
+          build=json.loads(pathlib.Path(sys.argv[2]).read_text())
+          names=["eboot.bin","client-pad","client-direct-pad",
+                 "client-disk-shader-cache","client-session-shader-cache",
+                 "client-texture-cache-128"]
+          files={}
+          for name in names:
+              p=deploy/name
+              assert p.is_file() and p.stat().st_size>0, f"missing/empty {name}"
+              files[name]={"bytes":p.stat().st_size,
+                           "sha256":hashlib.sha256(p.read_bytes()).hexdigest()}
+          manifest={
+              "format":"robdux-inplace-runtime-v1",
+              "target_title_id":"RBDX00002",
+              "target_directory":"/user/app/RBDX00002",
+              "source_package_title_id":build["title_id"],
+              "source_commit":build["source_revision"],
+              "eboot_sha256":files["eboot.bin"]["sha256"],
+              "files":files,
+              "client_bundle_selector":"/data/robdux-active-client",
+              "client_bundle_root":"/data/robdux/clients/<selector>",
+              "preserves_existing_param_sfo":True,
+              "preserves_existing_client_bundle":True,
+              "physical_boot_verified":False,
+              "notes":[
+                "Deploy only eboot.bin and listed marker files; do not install this runtime-only PKG.",
+                "Keep the existing app's param.sfo, assets, modules and data client bundle.",
+                "FTP deployment must first verify the installed TITLE_ID and write access."
+              ]
+          }
+          (deploy/"inplace-manifest.json").write_text(json.dumps(manifest,indent=2)+"\\n")
+          print(json.dumps({"inplace_payload":"PASS","target":manifest["target_title_id"],
+                            "files":files},indent=2))
+          PY
+          sha256sum "$DEPLOY"/*
+
+      - name: Upload in-place runtime payload
+        uses: actions/upload-artifact@v4
+        with:
+          name: RobduxPS4-inplace-runtime-RBDX00002
+          path: |
+            ${{ runner.temp }}/RobduxPs4/build/robdux-controls-candidate-00.02/inplace-deploy/*
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Upload PKG and build evidence
         uses: actions/upload-artifact@v4
         with:
