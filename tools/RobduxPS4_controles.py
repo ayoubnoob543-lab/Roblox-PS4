@@ -13,6 +13,9 @@ def main():
         if "NATIVE_GAMEPAD bridge connected" in s and "native_gamepad.update(data)" in s:
             return 0
         raise SystemExit("Partial native bridge detected; refusing to patch.")
+    for inc in ("#include <algorithm>", "#include <cmath>", "#include <cstdint>"):
+        if inc not in s:
+            s=s.replace("#include <jnivm.h>", "#include <jnivm.h>\\n"+inc, 1)
     helper = r'''
 // Native DualShock 4 -> Roblox NativeInputInterface bridge.
 // PlayStation gamepadType=1; button values are 1=down, 0=up.
