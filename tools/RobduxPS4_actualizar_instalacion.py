@@ -20,7 +20,7 @@ import zipfile
 
 OWNER_REPO = "ayoubnoob543-lab/Roblox-PS4"
 TAG_PREFIX = "robdux-inplace-rbdx00002-"
-MIN_NATIVE_RUN = 36  # Reject legacy #33 and interim builds before the native bridge.
+MIN_NATIVE_RUN = 37  # Reject legacy #33 and interim builds before the native bridge.
 ASSET_NAME = "RobduxPS4-inplace-runtime-RBDX00002.zip"
 TITLE_ID = "RBDX00002"
 APP_DIR = "/user/app/RBDX00002"
