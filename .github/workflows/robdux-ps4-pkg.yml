@@ -105,6 +105,35 @@ jobs:
           test -f "$RUNNER_TEMP/RobduxPs4/ports/orbis/linker/client_probe.cpp"
           test -f "$RUNNER_TEMP/RobduxPs4/ports/orbis/runtime/pad_pointer.h"
 
+      - name: Fix duplicate binary128 comparison aliases
+        run: |
+          python3 - "$RUNNER_TEMP/RobduxPs4/ports/orbis/third_party/bionic/powl/rename-symbols.txt" "$RUNNER_TEMP/RobduxPs4/ports/orbis/runtime/binary128_power.cpp" <<'PY'
+          from pathlib import Path
+          import sys
+          mapping = Path(sys.argv[1])
+          source = Path(sys.argv[2])
+          m = mapping.read_text()
+          replacements = {
+              "__eqtf2 cordial_quad_cmp_le": "__eqtf2 cordial_quad_cmp_eq",
+              "__netf2 cordial_quad_cmp_le": "__netf2 cordial_quad_cmp_ne",
+          }
+          for old, new in replacements.items():
+              assert m.count(old) == 1, f"Expected exactly one mapping: {old}"
+              m = m.replace(old, new, 1)
+          targets = [line.split()[1] for line in m.splitlines() if line.strip()]
+          assert len(targets) == len(set(targets)), "Duplicate objcopy target remains"
+          cpp = source.read_text()
+          anchor = "int cordial_quad_cmp_le(__float128 a,__float128 b){return compare(a,b,1);}"
+          assert cpp.count(anchor) == 1, "Comparison adapter anchor changed"
+          extra = anchor + "\\nint cordial_quad_cmp_eq(__float128 a,__float128 b){return compare(a,b,1);}" + "\\nint cordial_quad_cmp_ne(__float128 a,__float128 b){return compare(a,b,1);}"
+          cpp = cpp.replace(anchor, extra, 1)
+          mapping.write_text(m)
+          source.write_text(cpp)
+          print("Verified unique powl symbol aliases:", len(targets))
+          PY
+          grep -E '^__(eqtf2|netf2|letf2)' "$RUNNER_TEMP/RobduxPs4/ports/orbis/third_party/bionic/powl/rename-symbols.txt"
+          git -C "$RUNNER_TEMP/RobduxPs4" diff --check
+
       - name: Apply tested controller patch
         env:
           ROBDUX_ROOT: ${{ runner.temp }}/RobduxPs4
