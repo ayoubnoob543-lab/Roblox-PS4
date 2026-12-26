@@ -2,12 +2,12 @@
 # Robdux PS4 safe updater - Python standard library only.
 # Downloads and verifies the in-place payload, audits the installed app,
 # creates local and remote backups, then requires explicit consent to replace eboot.bin.
+# Marker files are integrity-checked but are NOT deployed by this version.
 import argparse
 import ftplib
 import getpass
 import hashlib
 import json
-import os
 from pathlib import Path
 import re
 import shutil
@@ -16,7 +16,7 @@ import urllib.request
 import zipfile
 from datetime import datetime
 
-RELEASE_ZIP = "https://github.com/ayoubnoob543-lab/Roblox-PS4/releases/download/robdux-inplace-rbdx00002-29/RobduxPS4-inplace-runtime-RBDX00002.zip"
+RELEASE_ZIP = "https://github.com/ayoubnoob543-lab/Roblox-PS4/releases/download/robdux-inplace-rbdx00002-30/RobduxPS4-inplace-runtime-RBDX00002.zip"
 TARGET_ID = "RBDX00002"
 APP_DIR = "/user/app/RBDX00002"
 REMOTE_BACKUP_ROOT = "/data/robdux/backups"
@@ -61,7 +61,6 @@ def parse_sfo_title_id(data):
         if off + 16 > len(data):
             break
         key_rel = int.from_bytes(data[off:off+2], "little")
-        fmt = int.from_bytes(data[off+2:off+4], "little")
         length = int.from_bytes(data[off+4:off+8], "little")
         value_rel = int.from_bytes(data[off+12:off+16], "little")
         end = data.find(b"\0", key_off + key_rel)
@@ -91,8 +90,8 @@ def main():
     extract = work / "payload"
     extract.mkdir()
 
-    print("[1/6] Descargando payload público...")
-    req = urllib.request.Request(RELEASE_ZIP, headers={"User-Agent": "RobduxPS4-Updater/1.0"})
+    print("[1/6] Descargando payload público #30...")
+    req = urllib.request.Request(RELEASE_ZIP, headers={"User-Agent": "RobduxPS4-Updater/1.1"})
     with urllib.request.urlopen(req, timeout=90) as response, zip_path.open("wb") as out:
         shutil.copyfileobj(response, out)
     with zipfile.ZipFile(zip_path) as z:
@@ -118,6 +117,7 @@ def main():
         if len(raw) != info.get("bytes") or sha256(raw) != info.get("sha256"):
             raise RuntimeError("SHA/tamaño incorrecto: " + name)
     print("      ZIP y SHA-256 verificados.")
+    print("      Nota: los 5 marcadores se verifican, pero esta versión solo despliega eboot.bin.")
 
     password = args.password if args.password is not None else (
         "" if args.user == "anonymous" else getpass.getpass("Contraseña FTP: "))
@@ -153,8 +153,10 @@ def main():
     remote_dir = REMOTE_BACKUP_ROOT + "/" + stamp
     try:
         ftp.cwd("/data/robdux")
-        try: ftp.mkd("backups")
-        except ftplib.error_perm: pass
+        try:
+            ftp.mkd("backups")
+        except ftplib.error_perm:
+            pass
         ftp.cwd(REMOTE_BACKUP_ROOT)
         ftp.mkd(stamp)
         ftp.cwd(remote_dir)
