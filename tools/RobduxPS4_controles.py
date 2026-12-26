@@ -104,14 +104,14 @@ def locate():
     for start in candidates:
         if not start.exists(): continue
         for root in (start,*start.parents):
-            if (root/".git").exists() and (root/PAD).is_file() and (root/PROBE).is_file():
+            if (root/PAD).is_file() and (root/PROBE).is_file():
                 return root.resolve()
     for base in (home/"Downloads",home/"Documents"):
         if base.exists():
             try:
                 for f in base.glob("**/ports/orbis/runtime/pad_pointer.h"):
                     root=f.parents[3]
-                    if (root/".git").exists() and (root/PROBE).is_file(): return root.resolve()
+                    if (root/PROBE).is_file(): return root.resolve()
             except (OSError,PermissionError):
                 pass
     return None
