@@ -119,6 +119,18 @@ jobs:
               if line not in s:
                   s = s.replace(anchor, additions + anchor, 1)
                   break
+          gl_start = '    cordial_gl_startup_progress(boot_progress,marker_exists("/app0/client-session-shader-cache"));'
+          gl_log = '    std::fprintf(out,"SHADER_DISK_CACHE requested=%d ready=%d\\n",disk_shader_cache,disk_shader_ready);'
+          assert s.count(gl_start) == 0, "GL calls belong to client_probe.cpp, not workflow"
+          source_text = p.read_text()
+          # Native GL is optional in this build. Guard cache calls unless CMake
+          # actually builds and links cordial_gl (CORDIAL_NATIVE_GL).
+          gl_start = '    cordial_gl_startup_progress(boot_progress,marker_exists("/app0/client-session-shader-cache"));'
+          gl_end = '    std::fprintf(out,"SHADER_DISK_CACHE requested=%d ready=%d\\n",disk_shader_cache,disk_shader_ready);'
+          assert source_text.count(gl_start) == 1 and source_text.count(gl_end) == 1, "GL startup cache call block changed"
+          source_text = source_text.replace(gl_start, '#ifdef CORDIAL_NATIVE_GL\\n' + gl_start, 1)
+          source_text = source_text.replace(gl_end, gl_end + '\\n#else\\n    const bool disk_shader_ready=false;\\n    std::fprintf(out,"SHADER_DISK_CACHE requested=%d ready=%d native_gl=0\\n",disk_shader_cache,disk_shader_ready);\\n#endif', 1)
+          p.write_text(source_text)
           sysmodule = '#include <orbis/Sysmodule.h>'
           fallback = '''\n#ifndef ORBIS_SYSMODULE_RANDOM\n#define ORBIS_SYSMODULE_RANDOM ((enum OrbisSysModule)0x00BA)\n#endif'''
           assert sysmodule in s, "Sysmodule header missing"
