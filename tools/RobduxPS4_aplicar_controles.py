@@ -151,7 +151,7 @@ def main():
             absent.add(name)
     originals["param.sfo"] = sfo
     for name, data in originals.items():
-        (backup / name.replace("/", "_") + Path(".bak")).write_bytes(data)
+        (backup / (name.replace("/", "_") + ".bak")).write_bytes(data)
     (backup / "backup-manifest.json").write_text(json.dumps({
         "title_id":installed, "client":selector, "created":stamp,
         "files":{k:{"bytes":len(v),"sha256":digest(v)} for k,v in originals.items()},
